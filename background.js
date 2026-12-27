@@ -19,6 +19,19 @@ const mutate = (fn) =>
     await chrome.storage.local.set({ [KEY]: tabs });
   }).catch((e) => console.error(e)));
 
+// Toolbar badge: number of open tabs (debounced, since tab events come in bursts).
+let badgeTimer;
+function updateBadge() {
+  clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(async () => {
+    const { length } = await chrome.tabs.query({});
+    await chrome.action.setBadgeBackgroundColor({ color: "#1d9bf0" });
+    await chrome.action.setBadgeTextColor?.({ color: "#ffffff" });
+    await chrome.action.setBadgeText({ text: length > 999 ? "999+" : String(length) });
+  }, 200);
+}
+updateBadge(); // service worker just woke up
+
 const rid = (tabId) => `${SESSION}:${tabId}`;
 const trackable = (url) => url && /^https?:|^file:/.test(url);
 
@@ -68,7 +81,10 @@ chrome.runtime.onStartup.addListener(async () => {
   seed();
 });
 
-chrome.tabs.onCreated.addListener((tab) => mutate((tabs) => upsert(tabs, tab)));
+chrome.tabs.onCreated.addListener((tab) => {
+  updateBadge();
+  mutate((tabs) => upsert(tabs, tab));
+});
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.url || change.title || change.favIconUrl || change.status === "complete") {
@@ -86,12 +102,13 @@ chrome.tabs.onActivated.addListener(({ tabId }) =>
   })
 );
 
-chrome.tabs.onRemoved.addListener((tabId) =>
-  mutate((tabs) => {
+chrome.tabs.onRemoved.addListener((tabId) => {
+  updateBadge();
+  return mutate((tabs) => {
     const rec = tabs[rid(tabId)];
     if (rec) rec.closedAt = Date.now();
-  })
-);
+  });
+});
 
 // Tab replaced (prerender / discard): move the record to the new id.
 chrome.tabs.onReplaced.addListener((added, removed) =>
