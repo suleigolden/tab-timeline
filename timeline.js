@@ -1,20 +1,16 @@
 const PAGE = 20;
-const feed = document.getElementById("feed");
-const sentinel = document.getElementById("sentinel");
-const empty = document.getElementById("empty");
-let all = [], view = [], shown = 0, filter = "all", query = "";
+const $ = (id) => document.getElementById(id);
+const feed = $("feed"), sentinel = $("sentinel"), empty = $("empty"), chip = $("chip");
+let all = [], view = [], shown = 0, filter = "all", query = "", site = "";
 
-const fmt = (t) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-// Convert seconds into the largest sensible unit.
-function agoRec(s) {
-  const m = s / 60, h = m / 60, d = h / 24;
-  if (s < 60) return `${Math.round(s)}s ago`;
-  if (m < 60) return `${Math.round(m)}m ago`;
-  if (h < 24) return `${Math.round(h)}h ago`;
-  if (d < 30) return `${Math.round(d)}d ago`;
-  return `${Math.round(d / 30)}mo ago`;
-}
-const rel = (t) => agoRec(Math.max(1, (Date.now() - t) / 1000));
+const ICON = {
+  more: '<path d="M3 12a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0z"/>',
+  go: '<path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H6v11h11v-5h2v7H4V5h1z"/>',
+  copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/>',
+  del: '<path d="M16 6V4.5A2.5 2.5 0 0 0 13.5 2h-3A2.5 2.5 0 0 0 8 4.5V6H3v2h1.06l.81 11.2A3 3 0 0 0 7.86 22h8.28a3 3 0 0 0 2.99-2.8L19.94 8H21V6h-5zm-6-1.5c0-.28.22-.5.5-.5h3c.28 0 .5.22.5.5V6h-4V4.5z"/>',
+  clock: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l4.5 2.7.8-1.4-3.8-2.3V7h-1.5z"/>',
+};
+const svg = (n) => `<svg viewBox="0 0 24 24">${ICON[n]}</svg>`;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -22,52 +18,98 @@ function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
+function btn(cls, icon, label, fn) {
+  const b = el("button", cls);
+  b.innerHTML = svg(icon) + (label ? `<span>${label}</span>` : "");
+  b.title = label || cls;
+  b.onclick = (e) => { e.stopPropagation(); fn(b); };
+  return b;
+}
 
-function card(r) {
-  const c = el("article", "card" + (r.closedAt ? " closed" : ""));
-  let host = r.url;
-  try { host = new URL(r.url).hostname.replace(/^www\./, ""); } catch {}
+const fmt = (t) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+function short(t) { // X-style: 5s, 3m, 2h, 4d, then "Dec 27"
+  const s = Math.max(1, (Date.now() - t) / 1000);
+  if (s < 60) return `${Math.round(s)}s`;
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.round(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.round(s / 86400)}d`;
+  return new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+function parts(r) {
+  try {
+    const u = new URL(r.url);
+    return { host: u.hostname.replace(/^www\./, "") || "file", path: (u.pathname + u.search).replace(/\/$/, "") };
+  } catch { return { host: r.url, path: "" }; }
+}
+function avatar(host, favicon) {
+  const a = el("div", "av", host[0]?.toUpperCase() || "?");
+  if (favicon) {
+    const i = el("img");
+    i.src = favicon;
+    i.onload = () => a.replaceChildren(i);
+  }
+  return a;
+}
 
-  const top = el("div", "top");
-  const fav = el("img", "fav");
-  if (r.favicon) fav.src = r.favicon;
-  fav.onerror = () => { fav.onerror = null; fav.removeAttribute("src"); };
-  top.append(fav, el("span", "host", host), el("span", "badge", r.closedAt ? "Closed" : "Open"));
-  c.append(top);
+function post(r) {
+  const { host, path } = parts(r);
+  const p = el("article", "post" + (r.closedAt ? " closed" : ""));
+  p.onclick = () => activate(r);
+  p.append(avatar(host, r.favicon));
 
-  const body = el("div", "body");
-  body.append(el("h2", "title", r.title || r.url));
-  if (r.description) body.append(el("p", "desc", r.description));
-  body.onclick = () => activate(r);
-  c.append(body);
+  const m = el("div", "main");
+  const head = el("div", "head");
+  head.append(el("span", "name", host), el("span", "handle", "@" + (path.slice(1, 40) || "home")), el("span", "", "·"), el("span", "", short(Math.max(r.lastActive, r.closedAt || 0))), el("span", "status", r.closedAt ? "Closed" : "Open"));
+  const more = btn("more", "more", "", () => {});
+  more.title = "";
+  head.append(more);
+  m.append(head);
 
-  if (r.video) {
-    const v = el("video", "media");
-    v.src = r.video; v.controls = true; v.muted = true; v.preload = "metadata"; v.loop = true;
-    if (r.image) v.poster = r.image;
-    v.onerror = () => v.remove();
-    c.append(v);
-  } else if (r.image) {
-    const img = el("img", "media");
-    img.src = r.image; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
-    img.onerror = () => img.remove();
-    img.onclick = () => activate(r);
-    c.append(img);
+  m.append(el("div", "text", r.title || r.url));
+  if (r.description) m.append(el("div", "desc", r.description));
+  m.append(el("span", "url", r.url));
+
+  if (r.video || r.image) {
+    const box = el("div", "media");
+    if (r.video) {
+      const v = el("video");
+      v.src = r.video; v.controls = true; v.muted = true; v.loop = true; v.preload = "metadata";
+      if (r.image) v.poster = r.image;
+      v.onclick = (e) => e.stopPropagation();
+      v.onerror = () => box.remove();
+      box.append(v);
+    } else {
+      const i = el("img");
+      i.src = r.image; i.loading = "lazy"; i.referrerPolicy = "no-referrer";
+      i.onerror = () => box.remove();
+      box.append(i);
+    }
+    m.append(box);
   }
 
-  const foot = el("div", "foot");
-  foot.append(el("span", "", `Last activity: ${rel(r.lastActive)}`));
-  foot.append(el("span", "", `Opened: ${fmt(r.openedAt)}`));
-  if (r.closedAt) foot.append(el("span", "", `Closed: ${fmt(r.closedAt)}`));
-  const del = el("button", "del", "Remove");
-  del.onclick = async () => {
-    const { tabs = {} } = await chrome.storage.local.get("tabs");
-    delete tabs[r.id];
-    await chrome.storage.local.set({ tabs });
-  };
-  foot.append(del);
-  c.append(foot);
-  return c;
+  const meta = el("div", "meta");
+  meta.append(el("span", "", `Last activity ${short(r.lastActive)} ago`), el("span", "", `Opened ${fmt(r.openedAt)}`));
+  if (r.closedAt) meta.append(el("span", "c", `Closed ${fmt(r.closedAt)}`));
+  m.append(meta);
+
+  const act = el("div", "actions");
+  act.append(
+    btn("go", "go", r.closedAt ? "Reopen" : "Go to tab", () => activate(r)),
+    btn("copy", "copy", "Copy link", (b) => {
+      navigator.clipboard.writeText(r.url);
+      b.querySelector("span").textContent = "Copied";
+      setTimeout(() => (b.querySelector("span").textContent = "Copy link"), 1200);
+    }),
+    el("span", "sp"),
+    btn("del", "del", "Remove", async () => {
+      const { tabs = {} } = await chrome.storage.local.get("tabs");
+      delete tabs[r.id];
+      await chrome.storage.local.set({ tabs });
+    })
+  );
+  m.append(act);
+  p.append(m);
+  return p;
 }
 
 async function activate(r) {
@@ -85,14 +127,47 @@ async function activate(r) {
 }
 
 function more() {
-  view.slice(shown, shown + PAGE).forEach((r) => feed.append(card(r)));
+  view.slice(shown, shown + PAGE).forEach((r) => feed.append(post(r)));
   shown = Math.min(view.length, shown + PAGE);
+}
+
+function sidebar() {
+  const open = all.filter((r) => !r.closedAt), closed = all.filter((r) => r.closedAt);
+  $("me-count").textContent = `${all.length} tabs`;
+  $("me-sub").textContent = `${open.length} open · ${closed.length} closed`;
+  $("s-open").textContent = `${open.length} open`;
+  $("s-open-sub").textContent = open.length ? `Latest: ${open.sort((a, b) => b.lastActive - a.lastActive)[0].title.slice(0, 40)}` : "";
+  $("s-closed").textContent = `${closed.length} closed`;
+  $("s-closed-sub").textContent = "tracked in your history";
+  const last = closed.sort((a, b) => b.closedAt - a.closedAt)[0];
+  $("s-last").textContent = last ? fmt(last.closedAt) : "–";
+  $("s-last-sub").textContent = last ? last.title.slice(0, 40) : "";
+
+  const counts = new Map();
+  for (const r of all) {
+    const { host } = parts(r);
+    const c = counts.get(host) || { n: 0, fav: "" };
+    c.n++; c.fav = c.fav || r.favicon;
+    counts.set(host, c);
+  }
+  const box = $("sites");
+  box.replaceChildren();
+  [...counts].sort((a, b) => b[1].n - a[1].n).slice(0, 5).forEach(([host, c]) => {
+    const s = el("button", "site");
+    s.append(avatar(host, c.fav));
+    const info = el("div", "info");
+    info.append(el("b", "", host), el("small", "", `${c.n} tab${c.n > 1 ? "s" : ""}`));
+    s.append(info, el("span", "pill", site === host ? "Clear" : "Filter"));
+    s.onclick = () => { site = site === host ? "" : host; render(); };
+    box.append(s);
+  });
 }
 
 function render(keep = 0) {
   const q = query.toLowerCase();
   view = all
-    .filter((r) => filter === "all" || (filter === "open") === !r.closedAt)
+    .filter((r) => filter === "all" || (filter === "media" ? r.image || r.video : (filter === "open") === !r.closedAt))
+    .filter((r) => !site || parts(r).host === site)
     .filter((r) => !q || `${r.title} ${r.url} ${r.description}`.toLowerCase().includes(q))
     .sort((a, b) => Math.max(b.lastActive, b.closedAt || 0) - Math.max(a.lastActive, a.closedAt || 0));
   feed.replaceChildren();
@@ -100,6 +175,17 @@ function render(keep = 0) {
   more();
   while (shown < keep && shown < view.length) more();
   empty.hidden = view.length > 0;
+
+  chip.hidden = !site;
+  if (site) {
+    chip.innerHTML = "";
+    chip.append("Showing tabs from ", Object.assign(el("b", "", site)));
+    const x = el("button", "", "Clear");
+    x.onclick = () => { site = ""; render(); };
+    chip.append(x);
+  }
+  document.querySelectorAll("[data-f]").forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
+  sidebar();
 }
 
 async function load(keep = 0) {
@@ -110,13 +196,17 @@ async function load(keep = 0) {
 
 new IntersectionObserver((e) => e[0].isIntersecting && shown < view.length && more(), { rootMargin: "800px" }).observe(sentinel);
 
-document.getElementById("search").oninput = (e) => { query = e.target.value; render(); };
-document.getElementById("filters").onclick = (e) => {
-  if (!e.target.dataset.f) return;
-  filter = e.target.dataset.f;
-  document.querySelectorAll("#filters button").forEach((b) => b.classList.toggle("on", b === e.target));
-  render();
-};
+$("search").oninput = (e) => { query = e.target.value; render(); };
+for (const id of ["tabs", "nav"]) {
+  $(id).onclick = (e) => {
+    const b = e.target.closest("[data-f]");
+    if (!b) return;
+    filter = b.dataset.f;
+    window.scrollTo(0, 0);
+    render();
+  };
+}
+$("newtab").onclick = () => chrome.tabs.create({});
 
 let t;
 chrome.storage.onChanged.addListener((ch) => {
