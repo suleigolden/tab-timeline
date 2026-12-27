@@ -75,9 +75,7 @@ function post(r) {
   const m = el("div", "main");
   const head = el("div", "head");
   head.append(el("span", "name", host), el("span", "handle", "@" + (path.slice(1, 40) || "home")), el("span", "", "·"), el("span", "", short(Math.max(r.lastActive, r.closedAt || 0))), el("span", "status", r.closedAt ? "Closed" : "Open"));
-  const more = btn("more", "more", "", () => {});
-  more.title = "";
-  head.append(more);
+  head.append(moreMenu(r));
   m.append(head);
 
   m.append(el("div", "text", r.title || r.url));
@@ -133,16 +131,44 @@ function post(r) {
       b.querySelector("span").textContent = "Copied";
       setTimeout(() => (b.querySelector("span").textContent = "Copy link"), 1200);
     }),
-    el("span", "sp"),
-    btn("del", "del", "Remove", async () => {
-      const { tabs = {} } = await chrome.storage.local.get("tabs");
-      delete tabs[r.id];
-      await chrome.storage.local.set({ tabs });
-    })
   );
   m.append(act, thread);
   p.append(m);
   return p;
+}
+
+let openMenu = null;
+const closeMenu = () => { openMenu?.remove(); openMenu = null; };
+document.addEventListener("click", closeMenu);
+document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
+
+async function removeRecord(r) {
+  const { tabs = {} } = await chrome.storage.local.get("tabs");
+  delete tabs[r.id];
+  await chrome.storage.local.set({ tabs });
+}
+
+function moreMenu(r) {
+  const wrap = el("span", "menu-wrap");
+  const b = el("button", "more");
+  b.title = "More";
+  b.innerHTML = svg("more");
+  b.onclick = (e) => {
+    e.stopPropagation();
+    const same = openMenu && openMenu.parentNode === wrap;
+    closeMenu();
+    if (same) return;
+    const menu = el("div", "menu");
+    const rm = el("button", "item danger");
+    rm.innerHTML = svg("del") + "<span>Remove from timeline</span>";
+    rm.onclick = (ev) => { ev.stopPropagation(); closeMenu(); removeRecord(r); };
+    menu.append(rm);
+    menu.onclick = (ev) => ev.stopPropagation();
+    wrap.append(menu);
+    openMenu = menu;
+  };
+  wrap.append(b);
+  return wrap;
 }
 
 function counterBtn(cls, title, fn) {
