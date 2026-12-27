@@ -13,6 +13,7 @@ const files = [
   "timeline.html",
   "timeline.css",
   "timeline.js",
+  "palette.js",
   "lib",
   "icons",
 ];

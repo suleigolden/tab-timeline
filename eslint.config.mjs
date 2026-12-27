@@ -17,7 +17,7 @@ export default [
     },
   },
   {
-    files: ["timeline.js", "lib/**/*.js"],
+    files: ["timeline.js", "palette.js", "lib/**/*.js"],
     languageOptions: { sourceType: "module" },
   },
   {

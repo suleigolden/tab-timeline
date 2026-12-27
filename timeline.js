@@ -1,5 +1,6 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
-import { SHORTCUTS, resolve } from "./lib/keymap.js";
+import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
+import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
 const PAGE = 20;
 // ---- likes & comments, kept in window.localStorage and keyed by page URL ----
@@ -502,6 +503,12 @@ chrome.storage.onChanged.addListener((ch) => {
 });
 load();
 
+function setFilter(f) {
+  filter = f;
+  window.scrollTo(0, 0);
+  render();
+}
+
 // ---- keyboard shortcuts ----
 const posts = () => [...feed.querySelectorAll(".post")];
 const focusedPost = () => posts().find((p) => p.classList.contains("kb"));
@@ -539,9 +546,10 @@ function showHelp(open) {
     box.id = "help";
     const dlg = el("div", "dialog");
     dlg.append(el("h2", "", "Keyboard shortcuts"));
-    for (const section of [...new Set(SHORTCUTS.map((s) => s.section))]) {
+    const rows = [...SHORTCUTS, ...DISPLAY_ONLY];
+    for (const section of [...new Set(rows.map((s) => s.section))]) {
       dlg.append(el("h3", "", section));
-      for (const s of SHORTCUTS.filter((x) => x.section === section)) {
+      for (const s of rows.filter((x) => x.section === section)) {
         const row = el("div", "krow");
         row.append(el("span", "", s.desc));
         const keys = el("span", "keys");
@@ -582,6 +590,11 @@ const ACTIONS = {
 let pendingKey = null,
   pendingTimer;
 document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    isPaletteOpen() ? closePalette() : openPalette(paletteCommands);
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.("input, textarea, select, [contenteditable]")) {
     if (e.key === "Escape") e.target.blur();
@@ -593,10 +606,76 @@ document.addEventListener("keydown", (e) => {
   if (pending) pendingTimer = setTimeout(() => (pendingKey = null), 1500);
   if (!action) return;
   e.preventDefault();
-  if (action.startsWith("filter:")) {
-    filter = action.slice(7);
-    window.scrollTo(0, 0);
-    render();
-  } else ACTIONS[action]?.();
+  if (action.startsWith("filter:")) setFilter(action.slice(7));
+  else ACTIONS[action]?.();
 });
 $("help-btn").onclick = () => showHelp(true);
+
+// ---- command palette ----
+function choose(id, value) {
+  const select = $(id);
+  select.value = value;
+  select.dispatchEvent(new Event("change"));
+}
+
+function paletteCommands() {
+  const cmds = [];
+  const add = (group, label, run, hint) => cmds.push({ group, label, run, hint });
+
+  for (const [f, label, key] of [
+    ["all", "All tabs", "g a"],
+    ["open", "Open", "g o"],
+    ["closed", "Closed", "g c"],
+    ["media", "With media", "g m"],
+    ["liked", "Liked", "g l"],
+  ])
+    add("Show", label, () => setFilter(f), key);
+
+  add("Sort", "Newest first", () => choose("sort", "desc"));
+  add("Sort", "Oldest first", () => choose("sort", "asc"));
+  add("Group by", "None", () => choose("group", "none"));
+  add("Group by", "Day", () => choose("group", "day"));
+  add("Group by", "Site", () => choose("group", "site"));
+  add("Date field", "Last activity", () => choose("field", "activity"));
+  add("Date field", "Opened", () => choose("field", "openedAt"));
+  add("Date field", "Closed", () => choose("field", "closedAt"));
+  for (const [p, label] of [
+    ["", "Any time"],
+    ["hour", "Last hour"],
+    ["today", "Today"],
+    ["yesterday", "Yesterday"],
+    ["week", "Last 7 days"],
+    ["month", "Last 30 days"],
+  ])
+    add("Range", label, () => choose("preset", p));
+
+  const counts = new Map();
+  for (const r of all) counts.set(parts(r).host, (counts.get(parts(r).host) || 0) + 1);
+  if (site)
+    add("Site", `Clear filter (${site})`, () => {
+      site = "";
+      render();
+    });
+  [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .forEach(([host, n]) =>
+      add("Site", `Only ${host} (${n})`, () => {
+        site = host;
+        render();
+      })
+    );
+
+  add("Action", "Reset sort, group and date filters", () => $("reset").click());
+  add("Action", "Focus search", () => $("search").focus(), "/");
+  add("Action", "Open a new tab", () => chrome.tabs.create({}));
+  add(
+    "Action",
+    isDark() ? "Switch to light mode" : "Switch to dark mode",
+    () => $("theme-toggle").click(),
+    "t"
+  );
+  add("Action", "Show keyboard shortcuts", () => showHelp(true), "?");
+  return cmds;
+}
+$("palette-btn").onclick = () => openPalette(paletteCommands);
