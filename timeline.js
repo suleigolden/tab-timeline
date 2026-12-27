@@ -1,4 +1,5 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
+import { SHORTCUTS, resolve } from "./lib/keymap.js";
 
 const PAGE = 20;
 // ---- likes & comments, kept in window.localStorage and keyed by page URL ----
@@ -16,6 +17,8 @@ function saveSocial(url, s) {
   } catch {}
 }
 const openThreads = new Set();
+const postRecord = new WeakMap(); // post element -> record, for keyboard actions
+let focusedUrl = null; // URL of the keyboard-focused post (survives re-renders)
 
 const $ = (id) => document.getElementById(id);
 const feed = $("feed"),
@@ -164,6 +167,7 @@ function post(r) {
   );
   m.append(act, thread);
   p.append(m);
+  postRecord.set(p, r);
   return p;
 }
 
@@ -392,6 +396,7 @@ function render(keep = 0) {
     .querySelectorAll("[data-f]")
     .forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
   sidebar();
+  restoreFocus();
 }
 
 async function load(keep = 0) {
@@ -496,3 +501,102 @@ chrome.storage.onChanged.addListener((ch) => {
   t = setTimeout(refresh, 500);
 });
 load();
+
+// ---- keyboard shortcuts ----
+const posts = () => [...feed.querySelectorAll(".post")];
+const focusedPost = () => posts().find((p) => p.classList.contains("kb"));
+
+function setFocus(p) {
+  focusedPost()?.classList.remove("kb");
+  if (!p) {
+    focusedUrl = null;
+    return;
+  }
+  p.classList.add("kb");
+  focusedUrl = postRecord.get(p).url;
+  p.scrollIntoView({ block: "nearest" });
+}
+function restoreFocus() {
+  if (!focusedUrl) return;
+  const p = posts().find((x) => postRecord.get(x).url === focusedUrl);
+  if (p) p.classList.add("kb");
+  else focusedUrl = null;
+}
+function move(dir) {
+  let list = posts();
+  const i = list.indexOf(focusedPost());
+  if (dir > 0 && i + 1 >= list.length && shown < view.length) {
+    more(); // reached the end of what's rendered: load the next page
+    list = posts();
+  }
+  setFocus(list[Math.min(Math.max(i + dir, 0), list.length - 1)]);
+}
+
+function showHelp(open) {
+  let box = $("help");
+  if (!box) {
+    box = el("div", "overlay");
+    box.id = "help";
+    const dlg = el("div", "dialog");
+    dlg.append(el("h2", "", "Keyboard shortcuts"));
+    for (const section of [...new Set(SHORTCUTS.map((s) => s.section))]) {
+      dlg.append(el("h3", "", section));
+      for (const s of SHORTCUTS.filter((x) => x.section === section)) {
+        const row = el("div", "krow");
+        row.append(el("span", "", s.desc));
+        const keys = el("span", "keys");
+        s.keys.forEach((k, n) => {
+          if (n) keys.append(" then ");
+          keys.append(el("kbd", "", k));
+        });
+        (s.alt || []).forEach((k) => keys.append(" or ", el("kbd", "", k)));
+        row.append(keys);
+        dlg.append(row);
+      }
+    }
+    box.append(dlg);
+    box.onclick = (e) => e.target === box && showHelp(false);
+    document.body.append(box);
+  }
+  box.hidden = open === undefined ? !box.hidden : !open;
+}
+
+const ACTIONS = {
+  next: () => move(1),
+  prev: () => move(-1),
+  search: () => $("search").focus(),
+  open: () => {
+    const p = focusedPost();
+    if (p) activate(postRecord.get(p));
+  },
+  like: () => focusedPost()?.querySelector(".like")?.click(),
+  comment: () => focusedPost()?.querySelector(".comment")?.click(),
+  theme: () => $("theme-toggle").click(),
+  help: () => showHelp(),
+  escape: () => {
+    if ($("help") && !$("help").hidden) showHelp(false);
+    else setFocus(null);
+  },
+};
+
+let pendingKey = null,
+  pendingTimer;
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.("input, textarea, select, [contenteditable]")) {
+    if (e.key === "Escape") e.target.blur();
+    return;
+  }
+  const { action, pending } = resolve(pendingKey, e.key);
+  pendingKey = pending;
+  clearTimeout(pendingTimer);
+  if (pending) pendingTimer = setTimeout(() => (pendingKey = null), 1500);
+  if (!action) return;
+  e.preventDefault();
+  if (action.startsWith("filter:")) {
+    filter = action.slice(7);
+    window.scrollTo(0, 0);
+    render();
+  } else ACTIONS[action]?.();
+});
+$("help-btn").onclick = () => showHelp(true);
