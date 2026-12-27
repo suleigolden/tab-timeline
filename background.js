@@ -6,18 +6,23 @@ const SESSION = Date.now().toString(36); // tab ids restart each browser session
 let queue = Promise.resolve();
 // Serialise read-modify-write cycles so concurrent events don't clobber each other.
 const mutate = (fn) =>
-  (queue = queue.then(async () => {
-    const { [KEY]: tabs = {} } = await chrome.storage.local.get(KEY);
-    await fn(tabs);
-    const ids = Object.keys(tabs);
-    if (ids.length > MAX_RECORDS) {
-      ids
-        .sort((a, b) => (tabs[a].closedAt || tabs[a].lastActive) - (tabs[b].closedAt || tabs[b].lastActive))
-        .slice(0, ids.length - MAX_RECORDS)
-        .forEach((id) => delete tabs[id]);
-    }
-    await chrome.storage.local.set({ [KEY]: tabs });
-  }).catch((e) => console.error(e)));
+  (queue = queue
+    .then(async () => {
+      const { [KEY]: tabs = {} } = await chrome.storage.local.get(KEY);
+      await fn(tabs);
+      const ids = Object.keys(tabs);
+      if (ids.length > MAX_RECORDS) {
+        ids
+          .sort(
+            (a, b) =>
+              (tabs[a].closedAt || tabs[a].lastActive) - (tabs[b].closedAt || tabs[b].lastActive)
+          )
+          .slice(0, ids.length - MAX_RECORDS)
+          .forEach((id) => delete tabs[id]);
+      }
+      await chrome.storage.local.set({ [KEY]: tabs });
+    })
+    .catch((e) => console.error(e)));
 
 // Toolbar badge: number of open tabs (debounced, since tab events come in bursts).
 let badgeTimer;
@@ -67,7 +72,9 @@ async function seed() {
   });
   for (const t of open) {
     if (!/^https?:/.test(t.url || "") || t.discarded) continue;
-    chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] }).catch(() => {});
+    chrome.scripting
+      .executeScript({ target: { tabId: t.id }, files: ["content.js"] })
+      .catch(() => {});
   }
 }
 

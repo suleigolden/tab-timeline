@@ -2,28 +2,51 @@ const PAGE = 20;
 // ---- likes & comments, kept in window.localStorage and keyed by page URL ----
 const SOCIAL_KEY = "tabTimelineSocial";
 let social = {};
-try { social = JSON.parse(localStorage.getItem(SOCIAL_KEY)) || {}; } catch {}
+try {
+  social = JSON.parse(localStorage.getItem(SOCIAL_KEY)) || {};
+} catch {}
 const socialOf = (url) => social[url] || { liked: false, comments: [] };
 function saveSocial(url, s) {
-  if (!s.liked && !s.comments.length) delete social[url]; else social[url] = s;
-  try { localStorage.setItem(SOCIAL_KEY, JSON.stringify(social)); } catch {}
+  if (!s.liked && !s.comments.length) delete social[url];
+  else social[url] = s;
+  try {
+    localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
+  } catch {}
 }
 const openThreads = new Set();
 
 const $ = (id) => document.getElementById(id);
-const feed = $("feed"), sentinel = $("sentinel"), empty = $("empty"), chip = $("chip");
-let all = [], view = [], shown = 0, filter = "all", query = "", site = "";
-let sortDir = "desc", groupBy = "none", field = "activity", from = null, to = null, lastGroup = null, groupSizes = new Map();
+const feed = $("feed"),
+  sentinel = $("sentinel"),
+  empty = $("empty"),
+  chip = $("chip");
+let all = [],
+  view = [],
+  shown = 0,
+  filter = "all",
+  query = "",
+  site = "";
+let sortDir = "desc",
+  groupBy = "none",
+  field = "activity",
+  from = null,
+  to = null,
+  lastGroup = null,
+  groupSizes = new Map();
 
 const ICON = {
   more: '<path d="M3 12a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0z"/>',
   go: '<path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H6v11h11v-5h2v7H4V5h1z"/>',
   copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/>',
   del: '<path d="M16 6V4.5A2.5 2.5 0 0 0 13.5 2h-3A2.5 2.5 0 0 0 8 4.5V6H3v2h1.06l.81 11.2A3 3 0 0 0 7.86 22h8.28a3 3 0 0 0 2.99-2.8L19.94 8H21V6h-5zm-6-1.5c0-.28.22-.5.5-.5h3c.28 0 .5.22.5.5V6h-4V4.5z"/>',
-  comment: '<path d="M1.75 10.75C1.75 6.33 5.33 2.75 9.75 2.75h4.5c4.42 0 8 3.58 8 8 0 3.9-2.8 7.16-6.5 7.86V22l-5-3.25h-1C5.33 18.75 1.75 15.17 1.75 10.75zm8 6h1.3l2.7 1.75v-2.1l.9-.1c2.9-.4 5.1-2.9 5.1-5.8a6 6 0 0 0-6-6h-4.5a6 6 0 0 0-6 6 6 6 0 0 0 6.5 5.95z"/>',
-  heart: '<path d="M16.7 3.6c-1.8 0-3.4.9-4.7 2.5-1.3-1.6-2.9-2.5-4.7-2.5C4.3 3.6 2 6 2 9.2c0 5.4 7.2 10.3 9.4 11.7l.6.4.6-.4C14.8 19.500 22 14.600 22 9.200c0-3.200-2.300-5.600-5.300-5.600zM12 18.900C9.900 17.500 4 13.200 4 9.200c0-2.100 1.400-3.600 3.300-3.600 1.500 0 2.700.9 3.800 2.800l.9 1.500.9-1.500c1.100-1.900 2.300-2.800 3.800-2.800 1.900 0 3.300 1.500 3.300 3.600 0 4-5.900 8.300-8 9.700z"/>',
-  heartOn: '<path d="M12 21.4l-.6-.4C9.200 19.600 2 14.600 2 9.200 2 6 4.300 3.600 7.300 3.600c1.800 0 3.400.9 4.700 2.500 1.300-1.600 2.900-2.500 4.700-2.500 3 0 5.300 2.400 5.300 5.600 0 5.400-7.200 10.400-9.400 11.800l-.6.400z"/>',
-  clock: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l4.5 2.7.8-1.4-3.8-2.3V7h-1.5z"/>',
+  comment:
+    '<path d="M1.75 10.75C1.75 6.33 5.33 2.75 9.75 2.75h4.5c4.42 0 8 3.58 8 8 0 3.9-2.8 7.16-6.5 7.86V22l-5-3.25h-1C5.33 18.75 1.75 15.17 1.75 10.75zm8 6h1.3l2.7 1.75v-2.1l.9-.1c2.9-.4 5.1-2.9 5.1-5.8a6 6 0 0 0-6-6h-4.5a6 6 0 0 0-6 6 6 6 0 0 0 6.5 5.95z"/>',
+  heart:
+    '<path d="M16.7 3.6c-1.8 0-3.4.9-4.7 2.5-1.3-1.6-2.9-2.5-4.7-2.5C4.3 3.6 2 6 2 9.2c0 5.4 7.2 10.3 9.4 11.7l.6.4.6-.4C14.8 19.500 22 14.600 22 9.200c0-3.200-2.300-5.600-5.300-5.600zM12 18.900C9.900 17.500 4 13.200 4 9.200c0-2.100 1.400-3.600 3.300-3.600 1.500 0 2.700.9 3.800 2.800l.9 1.500.9-1.500c1.100-1.900 2.300-2.800 3.800-2.800 1.900 0 3.300 1.500 3.300 3.600 0 4-5.900 8.300-8 9.700z"/>',
+  heartOn:
+    '<path d="M12 21.4l-.6-.4C9.200 19.600 2 14.600 2 9.200 2 6 4.300 3.600 7.300 3.600c1.800 0 3.400.9 4.700 2.500 1.300-1.600 2.900-2.500 4.700-2.500 3 0 5.300 2.400 5.300 5.600 0 5.400-7.200 10.400-9.400 11.800l-.6.400z"/>',
+  clock:
+    '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l4.5 2.7.8-1.4-3.8-2.3V7h-1.5z"/>',
 };
 const svg = (n) => `<svg viewBox="0 0 24 24">${ICON[n]}</svg>`;
 
@@ -37,12 +60,16 @@ function btn(cls, icon, label, fn) {
   const b = el("button", cls);
   b.innerHTML = svg(icon) + (label ? `<span>${label}</span>` : "");
   b.title = label || cls;
-  b.onclick = (e) => { e.stopPropagation(); fn(b); };
+  b.onclick = (e) => {
+    e.stopPropagation();
+    fn(b);
+  };
   return b;
 }
 
 const fmt = (t) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-function short(t) { // X-style: 5s, 3m, 2h, 4d, then "Dec 27"
+function short(t) {
+  // X-style: 5s, 3m, 2h, 4d, then "Dec 27"
   const s = Math.max(1, (Date.now() - t) / 1000);
   if (s < 60) return `${Math.round(s)}s`;
   if (s < 3600) return `${Math.round(s / 60)}m`;
@@ -53,8 +80,13 @@ function short(t) { // X-style: 5s, 3m, 2h, 4d, then "Dec 27"
 function parts(r) {
   try {
     const u = new URL(r.url);
-    return { host: u.hostname.replace(/^www\./, "") || "file", path: (u.pathname + u.search).replace(/\/$/, "") };
-  } catch { return { host: r.url, path: "" }; }
+    return {
+      host: u.hostname.replace(/^www\./, "") || "file",
+      path: (u.pathname + u.search).replace(/\/$/, ""),
+    };
+  } catch {
+    return { host: r.url, path: "" };
+  }
 }
 function avatar(host, favicon) {
   const a = el("div", "av", host[0]?.toUpperCase() || "?");
@@ -74,7 +106,13 @@ function post(r) {
 
   const m = el("div", "main");
   const head = el("div", "head");
-  head.append(el("span", "name", host), el("span", "handle", "@" + (path.slice(1, 40) || "home")), el("span", "", "·"), el("span", "", short(Math.max(r.lastActive, r.closedAt || 0))), el("span", "status", r.closedAt ? "Closed" : "Open"));
+  head.append(
+    el("span", "name", host),
+    el("span", "handle", "@" + (path.slice(1, 40) || "home")),
+    el("span", "", "·"),
+    el("span", "", short(Math.max(r.lastActive, r.closedAt || 0))),
+    el("span", "status", r.closedAt ? "Closed" : "Open")
+  );
   head.append(moreMenu(r));
   m.append(head);
 
@@ -86,14 +124,20 @@ function post(r) {
     const box = el("div", "media");
     if (r.video) {
       const v = el("video");
-      v.src = r.video; v.controls = true; v.muted = true; v.loop = true; v.preload = "metadata";
+      v.src = r.video;
+      v.controls = true;
+      v.muted = true;
+      v.loop = true;
+      v.preload = "metadata";
       if (r.image) v.poster = r.image;
       v.onclick = (e) => e.stopPropagation();
       v.onerror = () => box.remove();
       box.append(v);
     } else {
       const i = el("img");
-      i.src = r.image; i.loading = "lazy"; i.referrerPolicy = "no-referrer";
+      i.src = r.image;
+      i.loading = "lazy";
+      i.referrerPolicy = "no-referrer";
       i.onerror = () => box.remove();
       box.append(i);
     }
@@ -101,7 +145,10 @@ function post(r) {
   }
 
   const meta = el("div", "meta");
-  meta.append(el("span", "", `Last activity ${short(r.lastActive)} ago`), el("span", "", `Opened ${fmt(r.openedAt)}`));
+  meta.append(
+    el("span", "", `Last activity ${short(r.lastActive)} ago`),
+    el("span", "", `Opened ${fmt(r.openedAt)}`)
+  );
   if (r.closedAt) meta.append(el("span", "c", `Closed ${fmt(r.closedAt)}`));
   m.append(meta);
 
@@ -124,13 +171,14 @@ function post(r) {
   });
   paintLike(lBtn, socialOf(r.url).liked);
   act.append(
-    cBtn, lBtn,
+    cBtn,
+    lBtn,
     btn("go", "go", r.closedAt ? "Reopen" : "Go to tab", () => activate(r)),
     btn("copy", "copy", "Copy link", (b) => {
       navigator.clipboard.writeText(r.url);
       b.querySelector("span").textContent = "Copied";
       setTimeout(() => (b.querySelector("span").textContent = "Copy link"), 1200);
-    }),
+    })
   );
   m.append(act, thread);
   p.append(m);
@@ -138,7 +186,10 @@ function post(r) {
 }
 
 let openMenu = null;
-const closeMenu = () => { openMenu?.remove(); openMenu = null; };
+const closeMenu = () => {
+  openMenu?.remove();
+  openMenu = null;
+};
 document.addEventListener("click", closeMenu);
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
 
@@ -161,7 +212,11 @@ function moreMenu(r) {
     const menu = el("div", "menu");
     const rm = el("button", "item danger");
     rm.innerHTML = svg("del") + "<span>Remove from timeline</span>";
-    rm.onclick = (ev) => { ev.stopPropagation(); closeMenu(); removeRecord(r); };
+    rm.onclick = (ev) => {
+      ev.stopPropagation();
+      closeMenu();
+      removeRecord(r);
+    };
     menu.append(rm);
     menu.onclick = (ev) => ev.stopPropagation();
     wrap.append(menu);
@@ -175,7 +230,10 @@ function counterBtn(cls, title, fn) {
   const b = el("button", cls);
   b.title = title;
   b.innerHTML = `<svg viewBox="0 0 24 24"></svg><span></span>`;
-  b.onclick = (e) => { e.stopPropagation(); fn(b); };
+  b.onclick = (e) => {
+    e.stopPropagation();
+    fn(b);
+  };
   return b;
 }
 function setCount(b, n) {
@@ -205,21 +263,23 @@ function buildThread(r, onCount) {
 
   const paint = () => {
     const { comments } = socialOf(r.url);
-    list.replaceChildren(...comments.map((c) => {
-      const row = el("div", "cmt");
-      const body = el("div", "cbody");
-      body.append(el("div", "ctext", c.text), el("small", "", fmt(c.at)));
-      const x = el("button", "cdel", "×");
-      x.title = "Delete comment";
-      x.onclick = () => {
-        const s = socialOf(r.url);
-        s.comments = s.comments.filter((k) => k.id !== c.id);
-        saveSocial(r.url, s);
-        paint();
-      };
-      row.append(body, x);
-      return row;
-    }));
+    list.replaceChildren(
+      ...comments.map((c) => {
+        const row = el("div", "cmt");
+        const body = el("div", "cbody");
+        body.append(el("div", "ctext", c.text), el("small", "", fmt(c.at)));
+        const x = el("button", "cdel", "×");
+        x.title = "Delete comment";
+        x.onclick = () => {
+          const s = socialOf(r.url);
+          s.comments = s.comments.filter((k) => k.id !== c.id);
+          saveSocial(r.url, s);
+          paint();
+        };
+        row.append(body, x);
+        return row;
+      })
+    );
     onCount(comments.length);
   };
   const submit = () => {
@@ -237,7 +297,12 @@ function buildThread(r, onCount) {
     ta.style.height = "auto";
     ta.style.height = ta.scrollHeight + "px";
   };
-  ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } };
+  ta.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submit();
+    }
+  };
   send.onclick = submit;
   paint();
   return box;
@@ -264,12 +329,18 @@ function groupLabel(r) {
   if (groupBy === "site") return parts(r).host;
   const k = keyOf(r);
   if (!k) return "Still open";
-  const d = new Date(k), today = new Date();
+  const d = new Date(k),
+    today = new Date();
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(today) - day(d)) / 86400000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  return d.toLocaleDateString([], {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
 }
 
 function more() {
@@ -291,11 +362,14 @@ function more() {
 }
 
 function sidebar() {
-  const open = all.filter((r) => !r.closedAt), closed = all.filter((r) => r.closedAt);
+  const open = all.filter((r) => !r.closedAt),
+    closed = all.filter((r) => r.closedAt);
   $("me-count").textContent = `${all.length} tabs`;
   $("me-sub").textContent = `${open.length} open · ${closed.length} closed`;
   $("s-open").textContent = `${open.length} open`;
-  $("s-open-sub").textContent = open.length ? `Latest: ${open.sort((a, b) => b.lastActive - a.lastActive)[0].title.slice(0, 40)}` : "";
+  $("s-open-sub").textContent = open.length
+    ? `Latest: ${open.sort((a, b) => b.lastActive - a.lastActive)[0].title.slice(0, 40)}`
+    : "";
   $("s-closed").textContent = `${closed.length} closed`;
   $("s-closed-sub").textContent = "tracked in your history";
   const last = closed.sort((a, b) => b.closedAt - a.closedAt)[0];
@@ -306,20 +380,27 @@ function sidebar() {
   for (const r of all) {
     const { host } = parts(r);
     const c = counts.get(host) || { n: 0, fav: "" };
-    c.n++; c.fav = c.fav || r.favicon;
+    c.n++;
+    c.fav = c.fav || r.favicon;
     counts.set(host, c);
   }
   const box = $("sites");
   box.replaceChildren();
-  [...counts].sort((a, b) => b[1].n - a[1].n).slice(0, 5).forEach(([host, c]) => {
-    const s = el("button", "site");
-    s.append(avatar(host, c.fav));
-    const info = el("div", "info");
-    info.append(el("b", "", host), el("small", "", `${c.n} tab${c.n > 1 ? "s" : ""}`));
-    s.append(info, el("span", "pill", site === host ? "Clear" : "Filter"));
-    s.onclick = () => { site = site === host ? "" : host; render(); };
-    box.append(s);
-  });
+  [...counts]
+    .sort((a, b) => b[1].n - a[1].n)
+    .slice(0, 5)
+    .forEach(([host, c]) => {
+      const s = el("button", "site");
+      s.append(avatar(host, c.fav));
+      const info = el("div", "info");
+      info.append(el("b", "", host), el("small", "", `${c.n} tab${c.n > 1 ? "s" : ""}`));
+      s.append(info, el("span", "pill", site === host ? "Clear" : "Filter"));
+      s.onclick = () => {
+        site = site === host ? "" : host;
+        render();
+      };
+      box.append(s);
+    });
 }
 
 function render(keep = 0) {
@@ -327,16 +408,21 @@ function render(keep = 0) {
   const dir = sortDir === "asc" ? 1 : -1;
   // Records without the chosen date (e.g. still-open tabs when sorting by "Closed") go last.
   const cmp = (a, b) => {
-    const x = keyOf(a), y = keyOf(b);
+    const x = keyOf(a),
+      y = keyOf(b);
     if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
     return (x - y) * dir;
   };
   view = all
     .filter((r) =>
-      filter === "all" ? true
-      : filter === "media" ? r.image || r.video
-      : filter === "liked" ? socialOf(r.url).liked
-      : (filter === "open") === !r.closedAt)
+      filter === "all"
+        ? true
+        : filter === "media"
+          ? r.image || r.video
+          : filter === "liked"
+            ? socialOf(r.url).liked
+            : (filter === "open") === !r.closedAt
+    )
     .filter((r) => !site || parts(r).host === site)
     .filter((r) => !q || `${r.title} ${r.url} ${r.description}`.toLowerCase().includes(q))
     .filter((r) => {
@@ -345,13 +431,19 @@ function render(keep = 0) {
       return k && (from == null || k >= from) && (to == null || k <= to);
     })
     .sort(cmp);
-  if (groupBy === "site") { // keep each site together, ordered by its first item in the chosen direction
+  if (groupBy === "site") {
+    // keep each site together, ordered by its first item in the chosen direction
     const m = new Map();
-    for (const r of view) (m.get(parts(r).host) || m.set(parts(r).host, []).get(parts(r).host)).push(r);
+    for (const r of view)
+      (m.get(parts(r).host) || m.set(parts(r).host, []).get(parts(r).host)).push(r);
     view = [...m.values()].flat();
   }
   groupSizes = new Map();
-  if (groupBy !== "none") for (const r of view) { const g = groupLabel(r); groupSizes.set(g, (groupSizes.get(g) || 0) + 1); }
+  if (groupBy !== "none")
+    for (const r of view) {
+      const g = groupLabel(r);
+      groupSizes.set(g, (groupSizes.get(g) || 0) + 1);
+    }
   lastGroup = null;
   feed.replaceChildren();
   shown = 0;
@@ -364,10 +456,15 @@ function render(keep = 0) {
     chip.innerHTML = "";
     chip.append("Showing tabs from ", Object.assign(el("b", "", site)));
     const x = el("button", "", "Clear");
-    x.onclick = () => { site = ""; render(); };
+    x.onclick = () => {
+      site = "";
+      render();
+    };
     chip.append(x);
   }
-  document.querySelectorAll("[data-f]").forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
+  document
+    .querySelectorAll("[data-f]")
+    .forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
   sidebar();
 }
 
@@ -377,9 +474,14 @@ async function load(keep = 0) {
   render(keep);
 }
 
-new IntersectionObserver((e) => e[0].isIntersecting && shown < view.length && more(), { rootMargin: "800px" }).observe(sentinel);
+new IntersectionObserver((e) => e[0].isIntersecting && shown < view.length && more(), {
+  rootMargin: "800px",
+}).observe(sentinel);
 
-$("search").oninput = (e) => { query = e.target.value; render(); };
+$("search").oninput = (e) => {
+  query = e.target.value;
+  render();
+};
 for (const id of ["tabs", "nav"]) {
   $(id).onclick = (e) => {
     const b = e.target.closest("[data-f]");
@@ -390,7 +492,8 @@ for (const id of ["tabs", "nav"]) {
   };
 }
 const root = document.documentElement;
-const SUN = '<path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM1 11h3v2H1v-2zm19 0h3v2h-3v-2zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1zM17.7 7.7l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1z"/>';
+const SUN =
+  '<path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3h-2V1zm0 19h2v3h-2v-3zM1 11h3v2H1v-2zm19 0h3v2h-3v-2zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4-2.1-2.1zM5.6 19.8l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1zM17.7 7.7l-1.4-1.4 2.1-2.1 1.4 1.4-2.1 2.1z"/>';
 const MOON = '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : systemDark.matches);
@@ -401,7 +504,9 @@ function syncThemeButton() {
 $("theme-toggle").onclick = () => {
   const next = isDark() ? "light" : "dark";
   root.dataset.theme = next;
-  try { localStorage.setItem("theme", next); } catch {}
+  try {
+    localStorage.setItem("theme", next);
+  } catch {}
   syncThemeButton();
 };
 systemDark.onchange = syncThemeButton;
@@ -415,7 +520,8 @@ const toInput = (ms) => {
 };
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 function applyPreset(p) {
-  const now = Date.now(), sod = startOfDay(new Date());
+  const now = Date.now(),
+    sod = startOfDay(new Date());
   const ranges = {
     hour: [now - 3600e3, null],
     today: [sod, null],
@@ -427,10 +533,22 @@ function applyPreset(p) {
   $("from").value = toInput(from);
   $("to").value = toInput(to);
 }
-$("sort").onchange = (e) => { sortDir = e.target.value; render(); };
-$("group").onchange = (e) => { groupBy = e.target.value; render(); };
-$("field").onchange = (e) => { field = e.target.value; render(); };
-$("preset").onchange = (e) => { applyPreset(e.target.value); render(); };
+$("sort").onchange = (e) => {
+  sortDir = e.target.value;
+  render();
+};
+$("group").onchange = (e) => {
+  groupBy = e.target.value;
+  render();
+};
+$("field").onchange = (e) => {
+  field = e.target.value;
+  render();
+};
+$("preset").onchange = (e) => {
+  applyPreset(e.target.value);
+  render();
+};
 for (const id of ["from", "to"]) {
   $(id).onchange = () => {
     from = $("from").value ? new Date($("from").value).getTime() : null;
@@ -440,8 +558,13 @@ for (const id of ["from", "to"]) {
   };
 }
 $("reset").onclick = () => {
-  sortDir = "desc"; groupBy = "none"; field = "activity";
-  $("sort").value = "desc"; $("group").value = "none"; $("field").value = "activity"; $("preset").value = "";
+  sortDir = "desc";
+  groupBy = "none";
+  field = "activity";
+  $("sort").value = "desc";
+  $("group").value = "none";
+  $("field").value = "activity";
+  $("preset").value = "";
   applyPreset("");
   render();
 };
@@ -452,7 +575,8 @@ let t;
 chrome.storage.onChanged.addListener((ch) => {
   if (!ch.tabs) return;
   clearTimeout(t);
-  const refresh = () => (document.activeElement?.tagName === "TEXTAREA" ? (t = setTimeout(refresh, 1500)) : load(shown));
+  const refresh = () =>
+    document.activeElement?.tagName === "TEXTAREA" ? (t = setTimeout(refresh, 1500)) : load(shown);
   t = setTimeout(refresh, 500);
 });
 load();

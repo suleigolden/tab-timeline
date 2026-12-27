@@ -9,11 +9,17 @@
     return "";
   };
   const abs = (u) => {
-    try { return u ? new URL(u, location.href).href : ""; } catch { return ""; }
+    try {
+      return u ? new URL(u, location.href).href : "";
+    } catch {
+      return "";
+    }
   };
 
   const send = () => {
-    let video = abs(meta("og:video:url", "og:video:secure_url", "og:video", "twitter:player:stream"));
+    let video = abs(
+      meta("og:video:url", "og:video:secure_url", "og:video", "twitter:player:stream")
+    );
     if (!/\.(mp4|webm|ogg|mov)(\?|$)/i.test(video)) video = "";
     if (!video) {
       const v = document.querySelector("video");
@@ -26,14 +32,16 @@
       if (big) image = big.src;
     }
     const icon = document.querySelector('link[rel~="icon"], link[rel="shortcut icon"]');
-    chrome.runtime.sendMessage({
-      type: "meta",
-      title: document.title,
-      description: meta("og:description", "description", "twitter:description"),
-      image,
-      video,
-      favicon: abs(icon && icon.getAttribute("href")),
-    }).catch(() => {});
+    chrome.runtime
+      .sendMessage({
+        type: "meta",
+        title: document.title,
+        description: meta("og:description", "description", "twitter:description"),
+        image,
+        video,
+        favicon: abs(icon && icon.getAttribute("href")),
+      })
+      .catch(() => {});
   };
 
   send();
