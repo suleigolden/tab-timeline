@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tab Timeline</title>
+  <link rel="stylesheet" href="timeline.css">
+</head>
+<body>
+  <header>
+    <h1>Tab Timeline</h1>
+    <input id="search" type="search" placeholder="Search tabs…" autocomplete="off">
+    <nav id="filters">
+      <button data-f="all" class="on">All</button>
+      <button data-f="open">Open</button>
+      <button data-f="closed">Closed</button>
+    </nav>
+  </header>
+  <main id="feed"></main>
+  <div id="sentinel"></div>
+  <p id="empty" hidden>No tabs yet. Browse around and they'll show up here.</p>
+  <script src="timeline.js"></script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+// Tracks every tab in chrome.storage.local so the timeline page can render it.
+const KEY = "tabs";
+const MAX_RECORDS = 5000;
+const SESSION = Date.now().toString(36); // tab ids restart each browser session
+
+let queue = Promise.resolve();
+// Serialise read-modify-write cycles so concurrent events don't clobber each other.
+const mutate = (fn) =>
+  (queue = queue.then(async () => {
+    const { [KEY]: tabs = {} } = await chrome.storage.local.get(KEY);
+    await fn(tabs);
+    const ids = Object.keys(tabs);
+    if (ids.length > MAX_RECORDS) {
+      ids
+        .sort((a, b) => (tabs[a].closedAt || tabs[a].lastActive) - (tabs[b].closedAt || tabs[b].lastActive))
+        .slice(0, ids.length - MAX_RECORDS)
+        .forEach((id) => delete tabs[id]);
+    }
+    await chrome.storage.local.set({ [KEY]: tabs });
+  }).catch((e) => console.error(e)));
+
+const rid = (tabId) => `${SESSION}:${tabId}`;
+const trackable = (url) => url && /^https?:|^file:/.test(url);
+
+function upsert(tabs, tab) {
+  if (!trackable(tab.url)) return null;
+  const id = rid(tab.id);
+  const now = Date.now();
+  const prev = tabs[id];
+  const rec = (tabs[id] = {
+    ...(prev || { openedAt: now, lastActive: now }),
+    id,
+    tabId: tab.id,
+    url: tab.url,
+    title: tab.title || prev?.title || tab.url,
+    favicon: tab.favIconUrl || prev?.favicon || "",
+    closedAt: null,
+  });
+  // New URL in same tab: drop stale page metadata until the content script reports.
+  if (prev && prev.url !== tab.url) {
+    rec.description = rec.image = rec.video = "";
+    rec.lastActive = now;
+  }
+  return rec;
+}
+
+async function seed() {
+  const open = await chrome.tabs.query({});
+  await mutate((tabs) => {
+    for (const t of open) {
+      const rec = upsert(tabs, t);
+      if (rec && t.active) rec.lastActive = Date.now();
+    }
+  });
+  for (const t of open) {
+    if (!/^https?:/.test(t.url || "") || t.discarded) continue;
+    chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] }).catch(() => {});
+  }
+}
+
+chrome.runtime.onInstalled.addListener(seed);
+chrome.runtime.onStartup.addListener(async () => {
+  // Anything still "open" from the previous session was closed when the browser quit.
+  await mutate((tabs) => {
+    const now = Date.now();
+    for (const r of Object.values(tabs)) if (!r.closedAt) r.closedAt = r.lastActive || now;
+  });
+  seed();
+});
+
+chrome.tabs.onCreated.addListener((tab) => mutate((tabs) => upsert(tabs, tab)));
+
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.url || change.title || change.favIconUrl || change.status === "complete") {
+    mutate((tabs) => {
+      const rec = upsert(tabs, tab);
+      if (rec && tab.active && change.url) rec.lastActive = Date.now();
+    });
+  }
+});
+
+chrome.tabs.onActivated.addListener(({ tabId }) =>
+  mutate((tabs) => {
+    const rec = tabs[rid(tabId)];
+    if (rec) rec.lastActive = Date.now();
+  })
+);
+
+chrome.tabs.onRemoved.addListener((tabId) =>
+  mutate((tabs) => {
+    const rec = tabs[rid(tabId)];
+    if (rec) rec.closedAt = Date.now();
+  })
+);
+
+// Tab replaced (prerender / discard): move the record to the new id.
+chrome.tabs.onReplaced.addListener((added, removed) =>
+  mutate((tabs) => {
+    const old = tabs[rid(removed)];
+    if (old) {
+      delete tabs[rid(removed)];
+      tabs[rid(added)] = { ...old, id: rid(added), tabId: added };
+    }
+  })
+);
+
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.type !== "meta" || !sender.tab) return;
+  mutate((tabs) => {
+    const rec = tabs[rid(sender.tab.id)] || upsert(tabs, sender.tab);
+    if (!rec || rec.url !== sender.tab.url) return;
+    if (msg.title) rec.title = msg.title;
+    rec.description = msg.description || rec.description || "";
+    rec.image = msg.image || rec.image || "";
+    rec.video = msg.video || rec.video || "";
+    if (msg.favicon) rec.favicon = msg.favicon;
+  });
+});
+
+// Toolbar icon opens (or focuses) the timeline.
+chrome.action.onClicked.addListener(async () => {
+  const url = chrome.runtime.getURL("timeline.html");
+  const [existing] = await chrome.tabs.query({ url });
+  if (existing) {
+    await chrome.tabs.update(existing.id, { active: true });
+    await chrome.windows.update(existing.windowId, { focused: true });
+  } else {
+    await chrome.tabs.create({ url });
+  }
+});

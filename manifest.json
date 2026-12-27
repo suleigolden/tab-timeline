@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Tab Timeline",
+  "version": "1.0.0",
+  "description": "Scroll through all your tabs, open and closed, like a social media timeline.",
+  "permissions": ["tabs", "storage", "unlimitedStorage", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ],
+  "action": { "default_title": "Open Tab Timeline" }
+}
