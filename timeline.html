@@ -34,6 +34,27 @@
         <button data-f="closed"><span>Closed</span></button>
         <button data-f="media"><span>With media</span></button>
       </header>
+      <div class="toolbar" id="toolbar">
+        <label>Sort
+          <select id="sort"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select>
+        </label>
+        <label>Group by
+          <select id="group"><option value="none">None</option><option value="day">Day</option><option value="site">Site</option></select>
+        </label>
+        <label>Date field
+          <select id="field"><option value="activity">Last activity</option><option value="openedAt">Opened</option><option value="closedAt">Closed</option></select>
+        </label>
+        <label>Range
+          <select id="preset">
+            <option value="">Any time</option><option value="hour">Last hour</option><option value="today">Today</option>
+            <option value="yesterday">Yesterday</option><option value="week">Last 7 days</option><option value="month">Last 30 days</option>
+            <option value="custom" hidden>Custom</option>
+          </select>
+        </label>
+        <label>From <input type="datetime-local" id="from"></label>
+        <label>To <input type="datetime-local" id="to"></label>
+        <button id="reset" type="button">Reset</button>
+      </div>
       <div id="chip" class="chip" hidden></div>
       <main id="feed"></main>
       <div id="sentinel"></div>

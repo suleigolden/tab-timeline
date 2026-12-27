@@ -45,6 +45,14 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 .tabs button span { position: relative; display: inline-block; line-height: 53px; }
 .tabs button.on { color: var(--text); font-weight: 700; }
 .tabs button.on span::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 999px; background: var(--accent); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.toolbar label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.toolbar select, .toolbar input { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 14px; color-scheme: inherit; }
+.toolbar select:focus, .toolbar input:focus { outline: none; border-color: var(--accent); }
+.toolbar #reset { margin-left: auto; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); font-weight: 700; font-size: 14px; }
+.toolbar #reset:hover { background: rgba(127,127,127,.15); }
+.group { position: sticky; top: 53px; z-index: 5; padding: 8px 16px; font-weight: 800; font-size: 16px; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; }
+.group small { color: var(--muted); font-weight: 400; font-size: 13px; }
 .chip { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
 .chip button { color: var(--accent); margin-left: 8px; }
 .chip b { color: var(--text); }

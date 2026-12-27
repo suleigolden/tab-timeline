@@ -2,6 +2,7 @@ const PAGE = 20;
 const $ = (id) => document.getElementById(id);
 const feed = $("feed"), sentinel = $("sentinel"), empty = $("empty"), chip = $("chip");
 let all = [], view = [], shown = 0, filter = "all", query = "", site = "";
+let sortDir = "desc", groupBy = "none", field = "activity", from = null, to = null, lastGroup = null, groupSizes = new Map();
 
 const ICON = {
   more: '<path d="M3 12a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0z"/>',
@@ -126,8 +127,36 @@ async function activate(r) {
   chrome.tabs.create({ url: r.url });
 }
 
+// The timestamp used for sorting, grouping and the date filter.
+const keyOf = (r) => (field === "activity" ? Math.max(r.lastActive, r.closedAt || 0) : r[field]);
+
+function groupLabel(r) {
+  if (groupBy === "site") return parts(r).host;
+  const k = keyOf(r);
+  if (!k) return "Still open";
+  const d = new Date(k), today = new Date();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(today) - day(d)) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
 function more() {
-  view.slice(shown, shown + PAGE).forEach((r) => feed.append(post(r)));
+  const frag = document.createDocumentFragment();
+  for (const r of view.slice(shown, shown + PAGE)) {
+    if (groupBy !== "none") {
+      const g = groupLabel(r);
+      if (g !== lastGroup) {
+        lastGroup = g;
+        const h = el("div", "group", g);
+        h.append(el("small", "", `${groupSizes.get(g)} tab${groupSizes.get(g) > 1 ? "s" : ""}`));
+        frag.append(h);
+      }
+    }
+    frag.append(post(r));
+  }
+  feed.append(frag);
   shown = Math.min(view.length, shown + PAGE);
 }
 
@@ -165,11 +194,31 @@ function sidebar() {
 
 function render(keep = 0) {
   const q = query.toLowerCase();
+  const dir = sortDir === "asc" ? 1 : -1;
+  // Records without the chosen date (e.g. still-open tabs when sorting by "Closed") go last.
+  const cmp = (a, b) => {
+    const x = keyOf(a), y = keyOf(b);
+    if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
+    return (x - y) * dir;
+  };
   view = all
     .filter((r) => filter === "all" || (filter === "media" ? r.image || r.video : (filter === "open") === !r.closedAt))
     .filter((r) => !site || parts(r).host === site)
     .filter((r) => !q || `${r.title} ${r.url} ${r.description}`.toLowerCase().includes(q))
-    .sort((a, b) => Math.max(b.lastActive, b.closedAt || 0) - Math.max(a.lastActive, a.closedAt || 0));
+    .filter((r) => {
+      if (from == null && to == null) return true;
+      const k = keyOf(r);
+      return k && (from == null || k >= from) && (to == null || k <= to);
+    })
+    .sort(cmp);
+  if (groupBy === "site") { // keep each site together, ordered by its first item in the chosen direction
+    const m = new Map();
+    for (const r of view) (m.get(parts(r).host) || m.set(parts(r).host, []).get(parts(r).host)).push(r);
+    view = [...m.values()].flat();
+  }
+  groupSizes = new Map();
+  if (groupBy !== "none") for (const r of view) { const g = groupLabel(r); groupSizes.set(g, (groupSizes.get(g) || 0) + 1); }
+  lastGroup = null;
   feed.replaceChildren();
   shown = 0;
   more();
@@ -223,6 +272,45 @@ $("theme-toggle").onclick = () => {
 };
 systemDark.onchange = syncThemeButton;
 syncThemeButton();
+
+// ---- sort / group / date filters ----
+const toInput = (ms) => {
+  if (ms == null) return "";
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0, 16);
+};
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+function applyPreset(p) {
+  const now = Date.now(), sod = startOfDay(new Date());
+  const ranges = {
+    hour: [now - 3600e3, null],
+    today: [sod, null],
+    yesterday: [sod - 86400e3, sod - 1],
+    week: [now - 7 * 86400e3, null],
+    month: [now - 30 * 86400e3, null],
+  };
+  [from, to] = ranges[p] || [null, null];
+  $("from").value = toInput(from);
+  $("to").value = toInput(to);
+}
+$("sort").onchange = (e) => { sortDir = e.target.value; render(); };
+$("group").onchange = (e) => { groupBy = e.target.value; render(); };
+$("field").onchange = (e) => { field = e.target.value; render(); };
+$("preset").onchange = (e) => { applyPreset(e.target.value); render(); };
+for (const id of ["from", "to"]) {
+  $(id).onchange = () => {
+    from = $("from").value ? new Date($("from").value).getTime() : null;
+    to = $("to").value ? new Date($("to").value).getTime() : null;
+    $("preset").value = from == null && to == null ? "" : "custom";
+    render();
+  };
+}
+$("reset").onclick = () => {
+  sortDir = "desc"; groupBy = "none"; field = "activity";
+  $("sort").value = "desc"; $("group").value = "none"; $("field").value = "activity"; $("preset").value = "";
+  applyPreset("");
+  render();
+};
 
 $("newtab").onclick = () => chrome.tabs.create({});
 
