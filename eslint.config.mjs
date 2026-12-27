@@ -17,6 +17,14 @@ export default [
     },
   },
   {
+    files: ["timeline.js", "lib/**/*.js"],
+    languageOptions: { sourceType: "module" },
+  },
+  {
+    files: ["test/**/*.js"],
+    languageOptions: { sourceType: "module", globals: globals.node },
+  },
+  {
     files: ["scripts/**/*.mjs"],
     languageOptions: { sourceType: "module", globals: globals.node },
   },

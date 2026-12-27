@@ -1,3 +1,5 @@
+import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
+
 const PAGE = 20;
 // ---- likes & comments, kept in window.localStorage and keyed by page URL ----
 const SOCIAL_KEY = "tabTimelineSocial";
@@ -68,26 +70,6 @@ function btn(cls, icon, label, fn) {
 }
 
 const fmt = (t) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-function short(t) {
-  // X-style: 5s, 3m, 2h, 4d, then "Dec 27"
-  const s = Math.max(1, (Date.now() - t) / 1000);
-  if (s < 60) return `${Math.round(s)}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${Math.round(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.round(s / 86400)}d`;
-  return new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
-}
-function parts(r) {
-  try {
-    const u = new URL(r.url);
-    return {
-      host: u.hostname.replace(/^www\./, "") || "file",
-      path: (u.pathname + u.search).replace(/\/$/, ""),
-    };
-  } catch {
-    return { host: r.url, path: "" };
-  }
-}
 function avatar(host, favicon) {
   const a = el("div", "av", host[0]?.toUpperCase() || "?");
   if (favicon) {
@@ -322,32 +304,11 @@ async function activate(r) {
   chrome.tabs.create({ url: r.url });
 }
 
-// The timestamp used for sorting, grouping and the date filter.
-const keyOf = (r) => (field === "activity" ? Math.max(r.lastActive, r.closedAt || 0) : r[field]);
-
-function groupLabel(r) {
-  if (groupBy === "site") return parts(r).host;
-  const k = keyOf(r);
-  if (!k) return "Still open";
-  const d = new Date(k),
-    today = new Date();
-  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((day(today) - day(d)) / 86400000);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString([], {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric",
-  });
-}
-
 function more() {
   const frag = document.createDocumentFragment();
   for (const r of view.slice(shown, shown + PAGE)) {
     if (groupBy !== "none") {
-      const g = groupLabel(r);
+      const g = groupLabel(r, { groupBy, field });
       if (g !== lastGroup) {
         lastGroup = g;
         const h = el("div", "group", g);
@@ -404,46 +365,11 @@ function sidebar() {
 }
 
 function render(keep = 0) {
-  const q = query.toLowerCase();
-  const dir = sortDir === "asc" ? 1 : -1;
-  // Records without the chosen date (e.g. still-open tabs when sorting by "Closed") go last.
-  const cmp = (a, b) => {
-    const x = keyOf(a),
-      y = keyOf(b);
-    if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1);
-    return (x - y) * dir;
-  };
-  view = all
-    .filter((r) =>
-      filter === "all"
-        ? true
-        : filter === "media"
-          ? r.image || r.video
-          : filter === "liked"
-            ? socialOf(r.url).liked
-            : (filter === "open") === !r.closedAt
-    )
-    .filter((r) => !site || parts(r).host === site)
-    .filter((r) => !q || `${r.title} ${r.url} ${r.description}`.toLowerCase().includes(q))
-    .filter((r) => {
-      if (from == null && to == null) return true;
-      const k = keyOf(r);
-      return k && (from == null || k >= from) && (to == null || k <= to);
-    })
-    .sort(cmp);
-  if (groupBy === "site") {
-    // keep each site together, ordered by its first item in the chosen direction
-    const m = new Map();
-    for (const r of view)
-      (m.get(parts(r).host) || m.set(parts(r).host, []).get(parts(r).host)).push(r);
-    view = [...m.values()].flat();
-  }
-  groupSizes = new Map();
-  if (groupBy !== "none")
-    for (const r of view) {
-      const g = groupLabel(r);
-      groupSizes.set(g, (groupSizes.get(g) || 0) + 1);
-    }
+  ({ view, groupSizes } = buildView(
+    all,
+    { filter, query, site, sortDir, groupBy, field, from, to },
+    (url) => socialOf(url).liked
+  ));
   lastGroup = null;
   feed.replaceChildren();
   shown = 0;
@@ -518,18 +444,8 @@ const toInput = (ms) => {
   const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
 };
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 function applyPreset(p) {
-  const now = Date.now(),
-    sod = startOfDay(new Date());
-  const ranges = {
-    hour: [now - 3600e3, null],
-    today: [sod, null],
-    yesterday: [sod - 86400e3, sod - 1],
-    week: [now - 7 * 86400e3, null],
-    month: [now - 30 * 86400e3, null],
-  };
-  [from, to] = ranges[p] || [null, null];
+  [from, to] = presetRange(p);
   $("from").value = toInput(from);
   $("to").value = toInput(to);
 }
