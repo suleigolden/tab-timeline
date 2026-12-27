@@ -3,11 +3,16 @@
   --panel: #f7f9f9; --accent: #1d9bf0; --btn: #0f1419; --btn-text: #fff; --closed: #f4212e; --open: #00ba7c;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #000; --text: #e7e9ea; --muted: #71767b; --line: #2f3336; --hover: rgba(231,233,234,.03);
-    --panel: #16181c; --btn: #eff3f4; --btn-text: #0f1419;
+    --panel: #16181c; --btn: #eff3f4; --btn-text: #0f1419; color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+  --bg: #000; --text: #e7e9ea; --muted: #71767b; --line: #2f3336; --hover: rgba(231,233,234,.03);
+    --panel: #16181c; --btn: #eff3f4; --btn-text: #0f1419; color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/20px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 svg { width: 1.5em; height: 1.5em; fill: currentColor; flex: none; }
