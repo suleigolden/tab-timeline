@@ -110,3 +110,18 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 @media (max-width: 1260px) { .layout { grid-template-columns: 88px 600px 350px; gap: 0 16px; } #nav button span, .me > div:last-child, .post-btn { display: none; } .me { padding: 4px; } }
 @media (max-width: 1060px) { .layout { grid-template-columns: 88px minmax(0, 600px); } .right { display: none; } }
 @media (max-width: 700px) { .layout { grid-template-columns: minmax(0, 1fr); } .left { display: none; } .center { border: 0; } }
+
+.actions .like.liked { color: #f91880; }
+.actions .like:hover { color: #f91880; background: rgba(249,24,128,.1); }
+.thread { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; cursor: default; }
+.cmt { display: flex; gap: 8px; padding: 6px 0; align-items: flex-start; }
+.cbody { flex: 1; min-width: 0; }
+.ctext { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cbody small { color: var(--muted); font-size: 12px; }
+.cdel { color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 8px; border-radius: 999px; }
+.cdel:hover { color: var(--closed); background: rgba(244,33,46,.1); }
+.cform { display: flex; gap: 8px; align-items: flex-end; margin-top: 4px; }
+.cform textarea { flex: 1; resize: none; max-height: 140px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font: inherit; outline: none; }
+.cform textarea:focus { border-color: var(--accent); }
+.cform .reply { background: var(--accent); color: #fff; font-weight: 700; padding: 8px 16px; border-radius: 999px; }
+.cform .reply:disabled { opacity: .5; cursor: default; }

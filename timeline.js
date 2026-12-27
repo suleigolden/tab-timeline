@@ -1,4 +1,15 @@
 const PAGE = 20;
+// ---- likes & comments, kept in window.localStorage and keyed by page URL ----
+const SOCIAL_KEY = "tabTimelineSocial";
+let social = {};
+try { social = JSON.parse(localStorage.getItem(SOCIAL_KEY)) || {}; } catch {}
+const socialOf = (url) => social[url] || { liked: false, comments: [] };
+function saveSocial(url, s) {
+  if (!s.liked && !s.comments.length) delete social[url]; else social[url] = s;
+  try { localStorage.setItem(SOCIAL_KEY, JSON.stringify(social)); } catch {}
+}
+const openThreads = new Set();
+
 const $ = (id) => document.getElementById(id);
 const feed = $("feed"), sentinel = $("sentinel"), empty = $("empty"), chip = $("chip");
 let all = [], view = [], shown = 0, filter = "all", query = "", site = "";
@@ -9,6 +20,9 @@ const ICON = {
   go: '<path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H6v11h11v-5h2v7H4V5h1z"/>',
   copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/>',
   del: '<path d="M16 6V4.5A2.5 2.5 0 0 0 13.5 2h-3A2.5 2.5 0 0 0 8 4.5V6H3v2h1.06l.81 11.2A3 3 0 0 0 7.86 22h8.28a3 3 0 0 0 2.99-2.8L19.94 8H21V6h-5zm-6-1.5c0-.28.22-.5.5-.5h3c.28 0 .5.22.5.5V6h-4V4.5z"/>',
+  comment: '<path d="M1.75 10.75C1.75 6.33 5.33 2.75 9.75 2.75h4.5c4.42 0 8 3.58 8 8 0 3.9-2.8 7.16-6.5 7.86V22l-5-3.25h-1C5.33 18.75 1.75 15.17 1.75 10.75zm8 6h1.3l2.7 1.75v-2.1l.9-.1c2.9-.4 5.1-2.9 5.1-5.8a6 6 0 0 0-6-6h-4.5a6 6 0 0 0-6 6 6 6 0 0 0 6.5 5.95z"/>',
+  heart: '<path d="M16.7 3.6c-1.8 0-3.4.9-4.7 2.5-1.3-1.6-2.9-2.5-4.7-2.5C4.3 3.6 2 6 2 9.2c0 5.4 7.2 10.3 9.4 11.7l.6.4.6-.4C14.8 19.500 22 14.600 22 9.200c0-3.200-2.300-5.600-5.300-5.600zM12 18.900C9.900 17.500 4 13.200 4 9.200c0-2.100 1.400-3.600 3.300-3.600 1.500 0 2.700.9 3.800 2.800l.9 1.500.9-1.500c1.100-1.900 2.300-2.800 3.800-2.800 1.900 0 3.300 1.500 3.300 3.600 0 4-5.900 8.300-8 9.700z"/>',
+  heartOn: '<path d="M12 21.4l-.6-.4C9.200 19.600 2 14.600 2 9.200 2 6 4.300 3.600 7.300 3.600c1.800 0 3.400.9 4.700 2.500 1.300-1.600 2.900-2.500 4.700-2.500 3 0 5.300 2.400 5.300 5.600 0 5.400-7.200 10.400-9.400 11.800l-.6.400z"/>',
   clock: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-1 3v6l4.5 2.7.8-1.4-3.8-2.3V7h-1.5z"/>',
 };
 const svg = (n) => `<svg viewBox="0 0 24 24">${ICON[n]}</svg>`;
@@ -94,7 +108,25 @@ function post(r) {
   m.append(meta);
 
   const act = el("div", "actions");
+  let thread;
+  const cBtn = counterBtn("comment", "Comments", () => {
+    thread.hidden = !thread.hidden;
+    thread.hidden ? openThreads.delete(r.url) : openThreads.add(r.url);
+    if (!thread.hidden) thread.querySelector("textarea").focus();
+  });
+  thread = buildThread(r, (n) => setCount(cBtn, n));
+  thread.hidden = !openThreads.has(r.url);
+  const lBtn = counterBtn("like", "Like", () => {
+    const s = socialOf(r.url);
+    s.liked = !s.liked;
+    saveSocial(r.url, s);
+    paintLike(lBtn, s.liked);
+    sidebar();
+    if (filter === "liked" && !s.liked) p.remove();
+  });
+  paintLike(lBtn, socialOf(r.url).liked);
   act.append(
+    cBtn, lBtn,
     btn("go", "go", r.closedAt ? "Reopen" : "Go to tab", () => activate(r)),
     btn("copy", "copy", "Copy link", (b) => {
       navigator.clipboard.writeText(r.url);
@@ -108,9 +140,81 @@ function post(r) {
       await chrome.storage.local.set({ tabs });
     })
   );
-  m.append(act);
+  m.append(act, thread);
   p.append(m);
   return p;
+}
+
+function counterBtn(cls, title, fn) {
+  const b = el("button", cls);
+  b.title = title;
+  b.innerHTML = `<svg viewBox="0 0 24 24"></svg><span></span>`;
+  b.onclick = (e) => { e.stopPropagation(); fn(b); };
+  return b;
+}
+function setCount(b, n) {
+  b.querySelector("span").textContent = n || "";
+  if (b.classList.contains("comment")) b.querySelector("svg").innerHTML = ICON.comment;
+}
+function paintLike(b, liked) {
+  b.classList.toggle("liked", liked);
+  b.querySelector("svg").innerHTML = liked ? ICON.heartOn : ICON.heart;
+  b.querySelector("span").textContent = liked ? "1" : "";
+  b.title = liked ? "Unlike" : "Like";
+}
+
+function buildThread(r, onCount) {
+  const box = el("div", "thread");
+  box.onclick = (e) => e.stopPropagation();
+  const list = el("div", "cmts");
+  const form = el("div", "cform");
+  const ta = el("textarea");
+  ta.placeholder = "Add a comment…";
+  ta.rows = 1;
+  ta.maxLength = 1000;
+  const send = el("button", "reply", "Reply");
+  send.disabled = true;
+  form.append(ta, send);
+  box.append(list, form);
+
+  const paint = () => {
+    const { comments } = socialOf(r.url);
+    list.replaceChildren(...comments.map((c) => {
+      const row = el("div", "cmt");
+      const body = el("div", "cbody");
+      body.append(el("div", "ctext", c.text), el("small", "", fmt(c.at)));
+      const x = el("button", "cdel", "×");
+      x.title = "Delete comment";
+      x.onclick = () => {
+        const s = socialOf(r.url);
+        s.comments = s.comments.filter((k) => k.id !== c.id);
+        saveSocial(r.url, s);
+        paint();
+      };
+      row.append(body, x);
+      return row;
+    }));
+    onCount(comments.length);
+  };
+  const submit = () => {
+    const text = ta.value.trim();
+    if (!text) return;
+    const s = socialOf(r.url);
+    s.comments = [...s.comments, { id: crypto.randomUUID(), text, at: Date.now() }];
+    saveSocial(r.url, s);
+    ta.value = "";
+    send.disabled = true;
+    paint();
+  };
+  ta.oninput = () => {
+    send.disabled = !ta.value.trim();
+    ta.style.height = "auto";
+    ta.style.height = ta.scrollHeight + "px";
+  };
+  ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } };
+  send.onclick = submit;
+  paint();
+  return box;
 }
 
 async function activate(r) {
@@ -202,7 +306,11 @@ function render(keep = 0) {
     return (x - y) * dir;
   };
   view = all
-    .filter((r) => filter === "all" || (filter === "media" ? r.image || r.video : (filter === "open") === !r.closedAt))
+    .filter((r) =>
+      filter === "all" ? true
+      : filter === "media" ? r.image || r.video
+      : filter === "liked" ? socialOf(r.url).liked
+      : (filter === "open") === !r.closedAt)
     .filter((r) => !site || parts(r).host === site)
     .filter((r) => !q || `${r.title} ${r.url} ${r.description}`.toLowerCase().includes(q))
     .filter((r) => {
@@ -316,6 +424,9 @@ $("newtab").onclick = () => chrome.tabs.create({});
 
 let t;
 chrome.storage.onChanged.addListener((ch) => {
-  if (ch.tabs) { clearTimeout(t); t = setTimeout(() => load(shown), 500); }
+  if (!ch.tabs) return;
+  clearTimeout(t);
+  const refresh = () => (document.activeElement?.tagName === "TEXTAREA" ? (t = setTimeout(refresh, 1500)) : load(shown));
+  t = setTimeout(refresh, 500);
 });
 load();
