@@ -15,6 +15,8 @@ const files = [
   "timeline.js",
   "palette.js",
   "store.js",
+  "features.js",
+  "pro/entry.js",
   "toast.js",
   "settings.html",
   "settings.css",

@@ -13,6 +13,7 @@ import { parseSettings } from "./lib/privacy.js";
 import { parseState, serializeState } from "./lib/uistate.js";
 import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
+import { registry } from "./features.js";
 import { showToast } from "./toast.js";
 import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
@@ -816,6 +817,36 @@ onChange((what) => {
     document.activeElement?.tagName === "TEXTAREA" ? (t = setTimeout(refresh, 1500)) : load(shown);
   t = setTimeout(refresh, 500);
 });
+// ---- plug-in slots and locked Pro placeholders ----
+const featureCtx = {
+  showToast,
+  reload: () => load(shown),
+  get tabs() {
+    return all;
+  },
+  get view() {
+    return view;
+  },
+  social: socialOf,
+};
+$("slot-sidebar").replaceChildren(...registry.render("sidebar", featureCtx));
+const locked = registry.locked();
+$("pro-panel").hidden = !locked.length;
+$("pro-list").replaceChildren(
+  ...locked.map((f) => {
+    const row = document.createElement("div");
+    row.className = "pro-item";
+    const name = document.createElement("b");
+    name.textContent = f.title;
+    const badge = document.createElement("span");
+    badge.className = "pro-badge";
+    badge.textContent = "Pro";
+    const blurb = document.createElement("small");
+    blurb.textContent = f.blurb;
+    row.append(name, badge, blurb);
+    return row;
+  })
+);
 load();
 
 async function closeDuplicates() {

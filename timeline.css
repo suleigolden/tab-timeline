@@ -986,3 +986,21 @@ kbd {
   color: var(--muted);
   font-size: 12px;
 }
+
+.pro-item {
+  padding: 6px 0;
+  opacity: 0.75;
+}
+.pro-item small {
+  display: block;
+  color: var(--muted, #71767b);
+}
+.pro-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: #1d9bf0;
+  color: #fff;
+}

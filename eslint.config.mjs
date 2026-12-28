@@ -24,6 +24,8 @@ export default [
       "palette.js",
       "toast.js",
       "store.js",
+      "features.js",
+      "pro/**/*.js",
       "lib/**/*.js",
     ],
     languageOptions: { sourceType: "module" },
