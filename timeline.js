@@ -1,5 +1,6 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
+import { parseState, serializeState } from "./lib/uistate.js";
 import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
 import { showToast } from "./toast.js";
@@ -26,6 +27,7 @@ const tagsOf = (url) => socialOf(url).tags;
 let dupIds = new Set(); // open tabs that have a duplicate
 let dupClose = []; // the extra copies "Close duplicates" would close
 const postRecord = new WeakMap(); // post element -> record, for keyboard actions
+let pendingScroll = 0; // scroll position to restore after the first render
 let focusedUrl = null; // URL of the keyboard-focused post (survives re-renders)
 
 const $ = (id) => document.getElementById(id);
@@ -569,12 +571,23 @@ function render(keep = 0) {
     .forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
   sidebar();
   restoreFocus();
+  saveUI();
 }
 
 async function load(keep = 0) {
   const { tabs = {} } = await chrome.storage.local.get("tabs");
   all = Object.values(tabs);
   render(keep);
+  if (pendingScroll > 0) {
+    // First load only: render enough posts to reach the saved scroll position, then jump there.
+    while (
+      shown < view.length &&
+      document.documentElement.scrollHeight < pendingScroll + innerHeight
+    )
+      more();
+    window.scrollTo(0, pendingScroll);
+    pendingScroll = 0;
+  }
 }
 
 new IntersectionObserver((e) => e[0].isIntersecting && shown < view.length && more(), {
@@ -663,6 +676,57 @@ $("reset").onclick = () => {
 };
 
 $("newtab").onclick = () => chrome.tabs.create({});
+
+// ---- remember UI state between visits ----
+const UI_KEY = "tabTimelineUI";
+function saveUI() {
+  try {
+    localStorage.setItem(
+      UI_KEY,
+      serializeState({
+        filter,
+        sortDir,
+        groupBy,
+        field,
+        preset: $("preset").value,
+        from,
+        to,
+        site,
+        tag,
+        scrollY: pendingScroll > 0 ? pendingScroll : window.scrollY,
+      })
+    );
+  } catch {}
+}
+let scrollTimer;
+addEventListener("scroll", () => {
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(saveUI, 300);
+});
+addEventListener("pagehide", saveUI);
+
+(function restoreUI() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(UI_KEY);
+  } catch {}
+  const saved = parseState(raw);
+  ({ filter, sortDir, groupBy, field, site, tag } = saved);
+  $("sort").value = sortDir;
+  $("group").value = groupBy;
+  $("field").value = field;
+  if (saved.preset && saved.preset !== "custom") {
+    $("preset").value = saved.preset;
+    applyPreset(saved.preset); // relative ranges ("Last hour") are recomputed from now
+  } else {
+    from = saved.from;
+    to = saved.to;
+    $("preset").value = saved.preset;
+    $("from").value = toInput(from);
+    $("to").value = toInput(to);
+  }
+  pendingScroll = saved.scrollY;
+})();
 
 let t;
 chrome.storage.onChanged.addListener((ch) => {
