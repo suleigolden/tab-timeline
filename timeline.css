@@ -839,3 +839,38 @@ kbd {
   text-decoration: underline;
   padding: 0;
 }
+
+.dupe {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 8px;
+  border-radius: 999px;
+  margin-left: 4px;
+  color: #f5a524;
+  border: 1px solid currentColor;
+  line-height: 18px;
+}
+.dup-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.dup-actions button {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-weight: 700;
+  font-size: 14px;
+}
+.dup-actions button:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+.dup-actions .primary {
+  background: var(--btn);
+  color: var(--btn-text);
+  border-color: var(--btn);
+}
+.dup-actions .primary:hover {
+  opacity: 0.9;
+  background: var(--btn);
+}

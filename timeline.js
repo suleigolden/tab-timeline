@@ -1,5 +1,6 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
+import { findDuplicates } from "./lib/duplicates.js";
 import { showToast } from "./toast.js";
 import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
@@ -19,6 +20,8 @@ function saveSocial(url, s) {
   } catch {}
 }
 const openThreads = new Set();
+let dupIds = new Set(); // open tabs that have a duplicate
+let dupClose = []; // the extra copies "Close duplicates" would close
 const postRecord = new WeakMap(); // post element -> record, for keyboard actions
 let focusedUrl = null; // URL of the keyboard-focused post (survives re-renders)
 
@@ -100,7 +103,12 @@ function post(r) {
     el("span", "handle", "@" + (path.slice(1, 40) || "home")),
     el("span", "", "·"),
     el("span", "", short(Math.max(r.lastActive, r.closedAt || 0))),
-    el("span", "status", r.closedAt ? "Closed" : "Open")
+    el("span", "status", r.closedAt ? "Closed" : "Open"),
+    dupIds.has(r.id)
+      ? Object.assign(el("span", "dupe", "Duplicate"), {
+          title: "This page is open in more than one tab",
+        })
+      : ""
   );
   head.append(moreMenu(r));
   m.append(head);
@@ -380,6 +388,12 @@ function sidebar() {
   $("s-last").textContent = last ? fmt(last.closedAt) : "–";
   $("s-last-sub").textContent = last ? last.title.slice(0, 40) : "";
 
+  const box2 = $("dup-box");
+  box2.hidden = !dupClose.length;
+  $("dup-count").textContent =
+    `${dupClose.length} extra ${dupClose.length === 1 ? "copy" : "copies"}`;
+  $("dup-show").textContent = filter === "duplicates" ? "Show all" : "Show";
+
   const counts = new Map();
   for (const r of all) {
     const { host } = parts(r);
@@ -408,9 +422,20 @@ function sidebar() {
 }
 
 function render(keep = 0) {
+  ({ ids: dupIds, toClose: dupClose } = findDuplicates(all));
+  if (filter === "duplicates" && !dupIds.size) filter = "all";
   ({ view, groupSizes } = buildView(
-    all,
-    { filter, query, site, sortDir, groupBy, field, from, to },
+    filter === "duplicates" ? all.filter((r) => dupIds.has(r.id)) : all,
+    {
+      filter: filter === "duplicates" ? "all" : filter,
+      query,
+      site,
+      sortDir,
+      groupBy,
+      field,
+      from,
+      to,
+    },
     (url) => socialOf(url).liked
   ));
   lastGroup = null;
@@ -540,6 +565,23 @@ chrome.storage.onChanged.addListener((ch) => {
   t = setTimeout(refresh, 500);
 });
 load();
+
+async function closeDuplicates() {
+  const victims = [...dupClose];
+  if (!victims.length) return;
+  await chrome.tabs.remove(victims.map((r) => r.tabId)).catch(() => {});
+  const n = victims.length;
+  showToast(`Closed ${n} duplicate ${n === 1 ? "tab" : "tabs"}`, "Undo", async () => {
+    for (const r of victims) await chrome.tabs.create({ url: r.url, active: false });
+    await writeTabs((tabs) => victims.forEach((r) => delete tabs[r.id]));
+  });
+}
+$("dup-close").onclick = closeDuplicates;
+$("dup-show").onclick = () => {
+  filter = filter === "duplicates" ? "all" : "duplicates";
+  window.scrollTo(0, 0);
+  render();
+};
 
 function setFilter(f) {
   filter = f;
