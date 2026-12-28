@@ -141,8 +141,8 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   });
 });
 
-// Toolbar icon opens (or focuses) the timeline.
-chrome.action.onClicked.addListener(async () => {
+// Open the timeline, or focus it if it's already open in some window.
+async function openTimeline() {
   const url = chrome.runtime.getURL("timeline.html");
   const [existing] = await chrome.tabs.query({ url });
   if (existing) {
@@ -151,4 +151,10 @@ chrome.action.onClicked.addListener(async () => {
   } else {
     await chrome.tabs.create({ url });
   }
+}
+
+// Toolbar icon and the global keyboard shortcut (Alt+T, changeable at chrome://extensions/shortcuts).
+chrome.action.onClicked.addListener(openTimeline);
+chrome.commands.onCommand.addListener((command) => {
+  if (command === "open-timeline") openTimeline();
 });

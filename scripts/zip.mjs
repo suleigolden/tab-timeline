@@ -14,6 +14,7 @@ const files = [
   "timeline.css",
   "timeline.js",
   "palette.js",
+  "toast.js",
   "lib",
   "icons",
 ];

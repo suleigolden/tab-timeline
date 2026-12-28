@@ -1,5 +1,6 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
+import { showToast } from "./toast.js";
 import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
 const PAGE = 20;
@@ -43,6 +44,8 @@ let sortDir = "desc",
 const ICON = {
   more: '<path d="M3 12a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0z"/>',
   go: '<path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H6v11h11v-5h2v7H4V5h1z"/>',
+  close:
+    '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-3.5 4.1L12 11.6l3.5-3.5 1.4 1.4-3.5 3.5 3.5 3.5-1.4 1.4-3.5-3.5-3.5 3.5-1.4-1.4 3.5-3.5-3.5-3.5 1.4-1.4z"/>',
   copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/>',
   del: '<path d="M16 6V4.5A2.5 2.5 0 0 0 13.5 2h-3A2.5 2.5 0 0 0 8 4.5V6H3v2h1.06l.81 11.2A3 3 0 0 0 7.86 22h8.28a3 3 0 0 0 2.99-2.8L19.94 8H21V6h-5zm-6-1.5c0-.28.22-.5.5-.5h3c.28 0 .5.22.5.5V6h-4V4.5z"/>',
   comment:
@@ -180,10 +183,35 @@ const closeMenu = () => {
 document.addEventListener("click", closeMenu);
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
 
-async function removeRecord(r) {
+async function writeTabs(change) {
   const { tabs = {} } = await chrome.storage.local.get("tabs");
-  delete tabs[r.id];
+  change(tabs);
   await chrome.storage.local.set({ tabs });
+}
+
+// Remove a post from the timeline (not the browser tab). Undo puts the record back.
+async function removeRecord(r) {
+  const snapshot = { ...r };
+  await writeTabs((tabs) => delete tabs[r.id]);
+  showToast("Removed from timeline", "Undo", () =>
+    writeTabs((tabs) => {
+      tabs[snapshot.id] ??= snapshot;
+    })
+  );
+}
+
+// Close the real browser tab. Undo reopens the page in a background tab and drops the old record.
+async function closeTab(r) {
+  try {
+    await chrome.tabs.remove(r.tabId);
+  } catch {
+    showToast("That tab is already closed");
+    return;
+  }
+  showToast("Tab closed", "Undo", async () => {
+    await chrome.tabs.create({ url: r.url, active: false });
+    await writeTabs((tabs) => delete tabs[r.id]);
+  });
 }
 
 function moreMenu(r) {
@@ -197,6 +225,16 @@ function moreMenu(r) {
     closeMenu();
     if (same) return;
     const menu = el("div", "menu");
+    if (!r.closedAt) {
+      const close = el("button", "item");
+      close.innerHTML = svg("close") + "<span>Close tab</span>";
+      close.onclick = (ev) => {
+        ev.stopPropagation();
+        closeMenu();
+        closeTab(r);
+      };
+      menu.append(close);
+    }
     const rm = el("button", "item danger");
     rm.innerHTML = svg("del") + "<span>Remove from timeline</span>";
     rm.onclick = (ev) => {

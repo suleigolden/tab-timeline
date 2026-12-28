@@ -15,6 +15,7 @@ Each tab becomes a post with its favicon, title, description, image or video pre
 - **Search** across titles, URLs, and descriptions
 - **Likes and comments** on any page, saved locally
 - **Dark and light mode** (follows your system by default)
+- **Global shortcut:** press `Alt+T` (Option+T on Mac) anywhere in Chrome to open or jump to the timeline. Change it at `chrome://extensions/shortcuts`
 - **Toolbar badge** showing how many tabs are open right now
 - **Click a card** to jump to the open tab, or reopen a closed one
 - **Local-first:** all data stays in your browser; nothing is sent anywhere

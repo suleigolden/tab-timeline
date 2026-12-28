@@ -816,3 +816,26 @@ kbd {
   text-align: center;
   color: var(--muted);
 }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.toast button {
+  color: #fff;
+  font-weight: 700;
+  text-decoration: underline;
+  padding: 0;
+}

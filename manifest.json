@@ -17,6 +17,12 @@
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle" }
   ],
+  "commands": {
+    "open-timeline": {
+      "suggested_key": { "default": "Alt+T" },
+      "description": "Open Tab Timeline"
+    }
+  },
   "action": {
     "default_title": "Open Tab Timeline",
     "default_icon": {
