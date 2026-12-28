@@ -874,3 +874,93 @@ kbd {
   opacity: 0.9;
   background: var(--btn);
 }
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 4px;
+}
+.tags[hidden],
+.tag-editor[hidden] {
+  display: none;
+}
+.tag {
+  color: var(--accent);
+  padding: 0;
+}
+.tag:hover {
+  text-decoration: underline;
+}
+.tag.on {
+  font-weight: 700;
+}
+.tag-editor {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  cursor: default;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.tag-chips {
+  display: contents;
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(29, 155, 240, 0.15);
+  color: var(--accent);
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+.tag-chip button {
+  color: inherit;
+  padding: 0 6px;
+  font-size: 16px;
+  line-height: 1;
+  border-radius: 999px;
+}
+.tag-chip button:hover {
+  background: rgba(244, 33, 46, 0.15);
+  color: var(--closed);
+}
+.tag-editor input {
+  flex: 1;
+  min-width: 180px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  outline: none;
+}
+.tag-editor input:focus {
+  border-color: var(--accent);
+}
+.tagrow {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 16px;
+}
+.tagrow:hover {
+  background: rgba(127, 127, 127, 0.1);
+}
+.tagrow b {
+  display: block;
+}
+.tagrow.on b {
+  color: var(--accent);
+}
+.tagrow small {
+  color: var(--muted);
+}
+.actions .tagbtn.on {
+  color: var(--accent);
+}

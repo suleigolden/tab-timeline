@@ -1,5 +1,6 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
+import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
 import { showToast } from "./toast.js";
 import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
@@ -11,15 +12,17 @@ let social = {};
 try {
   social = JSON.parse(localStorage.getItem(SOCIAL_KEY)) || {};
 } catch {}
-const socialOf = (url) => social[url] || { liked: false, comments: [] };
+const socialOf = (url) => ({ liked: false, comments: [], tags: [], ...social[url] });
 function saveSocial(url, s) {
-  if (!s.liked && !s.comments.length) delete social[url];
+  if (!s.liked && !s.comments.length && !s.tags.length) delete social[url];
   else social[url] = s;
   try {
     localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
   } catch {}
 }
 const openThreads = new Set();
+const openTagEditors = new Set();
+const tagsOf = (url) => socialOf(url).tags;
 let dupIds = new Set(); // open tabs that have a duplicate
 let dupClose = []; // the extra copies "Close duplicates" would close
 const postRecord = new WeakMap(); // post element -> record, for keyboard actions
@@ -35,7 +38,8 @@ let all = [],
   shown = 0,
   filter = "all",
   query = "",
-  site = "";
+  site = "",
+  tag = "";
 let sortDir = "desc",
   groupBy = "none",
   field = "activity",
@@ -49,6 +53,7 @@ const ICON = {
   go: '<path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H6v11h11v-5h2v7H4V5h1z"/>',
   close:
     '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm-3.5 4.1L12 11.6l3.5-3.5 1.4 1.4-3.5 3.5 3.5 3.5-1.4 1.4-3.5-3.5-3.5 3.5-1.4-1.4 3.5-3.5-3.5-3.5 1.4-1.4z"/>',
+  tag: '<path d="M3 3h8.6l9.4 9.4-8.6 8.6L3 11.6V3zm2 2v5.8l7.4 7.4 5.8-5.8L10.8 5H5zm3 1.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/>',
   copy: '<path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/>',
   del: '<path d="M16 6V4.5A2.5 2.5 0 0 0 13.5 2h-3A2.5 2.5 0 0 0 8 4.5V6H3v2h1.06l.81 11.2A3 3 0 0 0 7.86 22h8.28a3 3 0 0 0 2.99-2.8L19.94 8H21V6h-5zm-6-1.5c0-.28.22-.5.5-.5h3c.28 0 .5.22.5.5V6h-4V4.5z"/>',
   comment:
@@ -116,6 +121,9 @@ function post(r) {
   m.append(el("div", "text", r.title || r.url));
   if (r.description) m.append(el("div", "desc", r.description));
   m.append(el("span", "url", r.url));
+  const tagRow = el("div", "tags");
+  paintTagRow(r, tagRow);
+  m.append(tagRow);
 
   if (r.video || r.image) {
     const box = el("div", "media");
@@ -167,9 +175,22 @@ function post(r) {
     if (filter === "liked" && !s.liked) p.remove();
   });
   paintLike(lBtn, socialOf(r.url).liked);
+  let editor;
+  const tBtn = counterBtn("tagbtn", "Tags", () => {
+    editor.hidden = !editor.hidden;
+    editor.hidden ? openTagEditors.delete(r.url) : openTagEditors.add(r.url);
+    if (!editor.hidden) editor.querySelector("input").focus();
+  });
+  tBtn.querySelector("svg").innerHTML = ICON.tag;
+  editor = buildTagEditor(r, tagRow, (n) => {
+    tBtn.querySelector("span").textContent = n || "";
+  });
+  editor.hidden = !openTagEditors.has(r.url);
+  tBtn.querySelector("span").textContent = tagsOf(r.url).length || "";
   act.append(
     cBtn,
     lBtn,
+    tBtn,
     btn("go", "go", r.closedAt ? "Reopen" : "Go to tab", () => activate(r)),
     btn("copy", "copy", "Copy link", (b) => {
       navigator.clipboard.writeText(r.url);
@@ -177,10 +198,75 @@ function post(r) {
       setTimeout(() => (b.querySelector("span").textContent = "Copy link"), 1200);
     })
   );
-  m.append(act, thread);
+  m.append(act, editor, thread);
   p.append(m);
   postRecord.set(p, r);
   return p;
+}
+
+function setTagFilter(t) {
+  tag = tag === t ? "" : t;
+  window.scrollTo(0, 0);
+  render();
+}
+
+// "#tag" links shown under a post; clicking one filters the feed.
+function paintTagRow(r, row) {
+  const tags = tagsOf(r.url);
+  row.hidden = !tags.length;
+  row.replaceChildren(
+    ...tags.map((t) => {
+      const b = el("button", "tag" + (t === tag ? " on" : ""), `#${t}`);
+      b.onclick = (e) => {
+        e.stopPropagation();
+        setTagFilter(t);
+      };
+      return b;
+    })
+  );
+}
+
+function buildTagEditor(r, tagRow, onCount) {
+  const box = el("div", "tag-editor");
+  box.onclick = (e) => e.stopPropagation();
+  const chips = el("div", "tag-chips");
+  const input = el("input");
+  input.placeholder = "Add tags (Enter), e.g. work, read-later";
+  input.setAttribute("list", "tag-list");
+  input.maxLength = 80;
+  box.append(chips, input);
+
+  const save = (tags) => {
+    const s = socialOf(r.url);
+    s.tags = tags;
+    saveSocial(r.url, s);
+    paint();
+    paintTagRow(r, tagRow);
+    sidebar();
+  };
+  const paint = () => {
+    const tags = tagsOf(r.url);
+    chips.replaceChildren(
+      ...tags.map((t) => {
+        const c = el("span", "tag-chip", `#${t}`);
+        const x = el("button", "", "×");
+        x.title = `Remove #${t}`;
+        x.onclick = () => save(tagsOf(r.url).filter((k) => k !== t));
+        c.append(x);
+        return c;
+      })
+    );
+    onCount(tags.length);
+  };
+  input.onkeydown = (e) => {
+    if (e.key !== "Enter" && e.key !== ",") return;
+    e.preventDefault();
+    if (!input.value.trim()) return;
+    save(addTags(tagsOf(r.url), input.value));
+    input.value = "";
+  };
+  paint();
+  return box;
 }
 
 let openMenu = null;
@@ -388,6 +474,22 @@ function sidebar() {
   $("s-last").textContent = last ? fmt(last.closedAt) : "–";
   $("s-last-sub").textContent = last ? last.title.slice(0, 40) : "";
 
+  const tagCounts = countTags(
+    [...new Set(all.map((r) => r.url))].map((u) => tagsOf(u)).filter((l) => l.length)
+  );
+  $("tags-panel").hidden = !tagCounts.length;
+  $("tag-box").replaceChildren(
+    ...tagCounts.slice(0, 10).map(([t, n]) => {
+      const b = el("button", "tagrow" + (t === tag ? " on" : ""));
+      b.append(el("b", "", `#${t}`), el("small", "", `${n} ${n === 1 ? "page" : "pages"}`));
+      b.onclick = () => setTagFilter(t);
+      return b;
+    })
+  );
+  $("tag-list").replaceChildren(
+    ...tagCounts.map(([t]) => Object.assign(document.createElement("option"), { value: t }))
+  );
+
   const box2 = $("dup-box");
   box2.hidden = !dupClose.length;
   $("dup-count").textContent =
@@ -423,9 +525,12 @@ function sidebar() {
 
 function render(keep = 0) {
   ({ ids: dupIds, toClose: dupClose } = findDuplicates(all));
+  if (tag && !all.some((r) => tagsOf(r.url).includes(tag))) tag = "";
   if (filter === "duplicates" && !dupIds.size) filter = "all";
   ({ view, groupSizes } = buildView(
-    filter === "duplicates" ? all.filter((r) => dupIds.has(r.id)) : all,
+    all.filter(
+      (r) => (filter !== "duplicates" || dupIds.has(r.id)) && (!tag || tagsOf(r.url).includes(tag))
+    ),
     {
       filter: filter === "duplicates" ? "all" : filter,
       query,
@@ -445,13 +550,16 @@ function render(keep = 0) {
   while (shown < keep && shown < view.length) more();
   empty.hidden = view.length > 0;
 
-  chip.hidden = !site;
-  if (site) {
-    chip.innerHTML = "";
-    chip.append("Showing tabs from ", Object.assign(el("b", "", site)));
+  chip.hidden = !site && !tag;
+  chip.replaceChildren();
+  if (site || tag) {
+    chip.append("Showing tabs");
+    if (site) chip.append(" from ", el("b", "", site));
+    if (tag) chip.append(" tagged ", el("b", "", `#${tag}`));
     const x = el("button", "", "Clear");
     x.onclick = () => {
       site = "";
+      tag = "";
       render();
     };
     chip.append(x);
