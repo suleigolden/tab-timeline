@@ -1,6 +1,14 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
 import { buildBackup, mergeBackup, parseBackup, toCSV, toMarkdown } from "./lib/backup.js";
+import {
+  allSocial,
+  allTabs,
+  onChange,
+  replaceSocial as replaceSocialDb,
+  saveSocial as saveSocialDb,
+  updateTabs,
+} from "./store.js";
 import { parseSettings } from "./lib/privacy.js";
 import { parseState, serializeState } from "./lib/uistate.js";
 import { addTags, countTags } from "./lib/tags.js";
@@ -9,25 +17,17 @@ import { showToast } from "./toast.js";
 import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
 const PAGE = 20;
-// ---- likes & comments, kept in window.localStorage and keyed by page URL ----
-const SOCIAL_KEY = "tabTimelineSocial";
-let social = {};
-try {
-  social = JSON.parse(localStorage.getItem(SOCIAL_KEY)) || {};
-} catch {}
+// ---- likes, comments and tags, stored in IndexedDB and keyed by page URL ----
+let social = await allSocial();
 const socialOf = (url) => ({ liked: false, comments: [], tags: [], ...social[url] });
 function saveSocial(url, s) {
   if (!s.liked && !s.comments.length && !s.tags.length) delete social[url];
   else social[url] = s;
-  try {
-    localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
-  } catch {}
+  saveSocialDb(url, s).catch(console.error);
 }
 function replaceSocial(obj) {
   social = obj;
-  try {
-    localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
-  } catch {}
+  return replaceSocialDb(obj);
 }
 const openThreads = new Set();
 const openTagEditors = new Set();
@@ -287,11 +287,7 @@ const closeMenu = () => {
 document.addEventListener("click", closeMenu);
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
 
-async function writeTabs(change) {
-  const { tabs = {} } = await chrome.storage.local.get("tabs");
-  change(tabs);
-  await chrome.storage.local.set({ tabs });
-}
+const writeTabs = (change) => updateTabs(change);
 
 // Remove a post from the timeline (not the browser tab). Undo puts the record back.
 async function removeRecord(r) {
@@ -583,8 +579,7 @@ function render(keep = 0) {
 }
 
 async function load(keep = 0) {
-  const { tabs = {} } = await chrome.storage.local.get("tabs");
-  all = Object.values(tabs);
+  all = Object.values(await allTabs());
   render(keep);
   if (pendingScroll > 0) {
     // First load only: render enough posts to reach the saved scroll position, then jump there.
@@ -697,7 +692,7 @@ function download(name, text, type) {
 const stamp = () => new Date().toISOString().slice(0, 10);
 
 $("export-json").onclick = async () => {
-  const { tabs = {} } = await chrome.storage.local.get("tabs");
+  const tabs = await allTabs();
   download(
     `tab-timeline-backup-${stamp()}.json`,
     JSON.stringify(buildBackup(tabs, social), null, 2),
@@ -723,10 +718,9 @@ $("import-file").onchange = async (e) => {
   try {
     if (file.size > 50e6) throw new Error("That file is too large (over 50 MB).");
     const backup = parseBackup(await file.text());
-    const { tabs: current = {} } = await chrome.storage.local.get("tabs");
-    const { tabs, social: merged, stats } = mergeBackup(current, social, backup);
-    await chrome.storage.local.set({ tabs });
-    replaceSocial(merged);
+    const { tabs, social: merged, stats } = mergeBackup(await allTabs(), social, backup);
+    await updateTabs((current) => Object.assign(current, tabs));
+    await replaceSocial(merged);
     await load(shown);
     const parts = [`${stats.tabsAdded} new ${stats.tabsAdded === 1 ? "tab" : "tabs"}`];
     if (stats.tabsSkipped) parts.push(`${stats.tabsSkipped} already here`);
@@ -815,8 +809,8 @@ addEventListener("pagehide", saveUI);
 })();
 
 let t;
-chrome.storage.onChanged.addListener((ch) => {
-  if (!ch.tabs) return;
+onChange((what) => {
+  if (what !== "tabs") return;
   clearTimeout(t);
   const refresh = () =>
     document.activeElement?.tagName === "TEXTAREA" ? (t = setTimeout(refresh, 1500)) : load(shown);

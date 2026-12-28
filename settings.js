@@ -1,3 +1,4 @@
+import { clearSocial, clearTabs, updateTabs } from "./store.js";
 import { DEFAULT_SETTINGS, isBlocked, normalizeDomain, parseSettings } from "./lib/privacy.js";
 
 const $ = (id) => document.getElementById(id);
@@ -67,29 +68,29 @@ $("domain-form").onsubmit = async (e) => {
 };
 
 $("purge-blocked").onclick = async () => {
-  const { tabs = {} } = await chrome.storage.local.get("tabs");
   let n = 0;
-  for (const [id, r] of Object.entries(tabs)) {
-    if (isBlocked(r.url, settings.neverRecord)) {
-      delete tabs[id];
-      n++;
+  await updateTabs((tabs) => {
+    for (const [id, r] of Object.entries(tabs)) {
+      if (isBlocked(r.url, settings.neverRecord)) {
+        delete tabs[id];
+        n++;
+      }
     }
-  }
-  await chrome.storage.local.set({ tabs });
+  });
   say(n ? `Deleted ${n} saved ${n === 1 ? "tab" : "tabs"}.` : "Nothing to delete.");
 };
 
 $("delete-tabs").onclick = async () => {
   if (!confirm("Delete all recorded tabs? Likes, comments and tags are kept.")) return;
-  await chrome.storage.local.set({ tabs: {} });
+  await clearTabs();
   say("All recorded tabs deleted.");
 };
 
 $("delete-all").onclick = async () => {
   if (!confirm("Delete everything: tabs, likes, comments and tags? This can't be undone.")) return;
-  await chrome.storage.local.set({ tabs: {} });
+  await clearTabs();
+  await clearSocial();
   try {
-    localStorage.removeItem("tabTimelineSocial");
     localStorage.removeItem("tabTimelineUI");
   } catch {}
   say("Everything deleted.");

@@ -1,7 +1,7 @@
-// Tracks every tab in chrome.storage.local so the timeline page can render it.
+// Tracks every tab in IndexedDB (see store.js) so the timeline page can render it.
+import { updateTabs } from "./store.js";
 import { DEFAULT_SETTINGS, parseSettings, recordVerdict, redactUrl } from "./lib/privacy.js";
 
-const KEY = "tabs";
 const MAX_RECORDS = 5000;
 const SESSION = Date.now().toString(36); // tab ids restart each browser session
 
@@ -25,19 +25,7 @@ const mutate = (fn) =>
   (queue = queue
     .then(async () => {
       await settingsReady;
-      const { [KEY]: tabs = {} } = await chrome.storage.local.get(KEY);
-      await fn(tabs);
-      const ids = Object.keys(tabs);
-      if (ids.length > MAX_RECORDS) {
-        ids
-          .sort(
-            (a, b) =>
-              (tabs[a].closedAt || tabs[a].lastActive) - (tabs[b].closedAt || tabs[b].lastActive)
-          )
-          .slice(0, ids.length - MAX_RECORDS)
-          .forEach((id) => delete tabs[id]);
-      }
-      await chrome.storage.local.set({ [KEY]: tabs });
+      await updateTabs(fn, MAX_RECORDS);
     })
     .catch((e) => console.error(e)));
 
