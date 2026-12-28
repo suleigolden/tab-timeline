@@ -13,7 +13,7 @@ import { parseSettings } from "./lib/privacy.js";
 import { parseState, serializeState } from "./lib/uistate.js";
 import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
-import { registry } from "./features.js";
+import { ready, registry } from "./features.js";
 import { showToast } from "./toast.js";
 import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
@@ -829,6 +829,7 @@ const featureCtx = {
   },
   social: socialOf,
 };
+await ready;
 $("slot-sidebar").replaceChildren(...registry.render("sidebar", featureCtx));
 const locked = registry.locked();
 $("pro-panel").hidden = !locked.length;

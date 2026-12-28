@@ -1,4 +1,5 @@
 // Tracks every tab in IndexedDB (see store.js) so the timeline page can render it.
+import "./features.js"; // lets Pro start its background work (license, omnibox)
 import { updateTabs } from "./store.js";
 import { DEFAULT_SETTINGS, parseSettings, recordVerdict, redactUrl } from "./lib/privacy.js";
 
