@@ -17,7 +17,7 @@ export default [
     },
   },
   {
-    files: ["timeline.js", "palette.js", "toast.js", "lib/**/*.js"],
+    files: ["background.js", "timeline.js", "settings.js", "palette.js", "toast.js", "lib/**/*.js"],
     languageOptions: { sourceType: "module" },
   },
   {

@@ -1,6 +1,7 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
 import { buildBackup, mergeBackup, parseBackup, toCSV, toMarkdown } from "./lib/backup.js";
+import { parseSettings } from "./lib/privacy.js";
 import { parseState, serializeState } from "./lib/uistate.js";
 import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
@@ -735,6 +736,32 @@ $("import-file").onchange = async (e) => {
     showToast(err.message || "Import failed", null, null, 8000);
   }
 };
+
+// ---- privacy: pause recording, settings ----
+let settings = parseSettings(null);
+function paintPause() {
+  $("pause-label").textContent = settings.paused ? "Resume recording" : "Pause recording";
+  $("paused-banner").hidden = !settings.paused;
+}
+async function setPaused(paused) {
+  settings = { ...settings, paused };
+  await chrome.storage.local.set({ settings });
+  paintPause();
+  showToast(paused ? "Recording paused" : "Recording resumed");
+}
+$("pause-toggle").onclick = () => setPaused(!settings.paused);
+$("resume").onclick = () => setPaused(false);
+$("settings-btn").onclick = () => chrome.runtime.openOptionsPage();
+chrome.storage.local.get("settings").then((r) => {
+  settings = parseSettings(r.settings);
+  paintPause();
+});
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === "local" && ch.settings) {
+    settings = parseSettings(ch.settings.newValue);
+    paintPause();
+  }
+});
 
 // ---- remember UI state between visits ----
 const UI_KEY = "tabTimelineUI";

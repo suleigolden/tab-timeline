@@ -1,13 +1,30 @@
 // Tracks every tab in chrome.storage.local so the timeline page can render it.
+import { DEFAULT_SETTINGS, parseSettings, recordVerdict, redactUrl } from "./lib/privacy.js";
+
 const KEY = "tabs";
 const MAX_RECORDS = 5000;
 const SESSION = Date.now().toString(36); // tab ids restart each browser session
+
+// Privacy settings (pause, never-record list, URL redaction, incognito), kept in sync with storage.
+let settings = DEFAULT_SETTINGS;
+const settingsReady = chrome.storage.local.get("settings").then((r) => {
+  settings = parseSettings(r.settings);
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.settings) return;
+  const wasPaused = settings.paused;
+  settings = parseSettings(changes.settings.newValue);
+  updateBadge();
+  if (wasPaused && !settings.paused) seed(); // pick up tabs opened while paused
+});
+const storedUrl = (url) => (settings.redactUrls ? redactUrl(url) : url);
 
 let queue = Promise.resolve();
 // Serialise read-modify-write cycles so concurrent events don't clobber each other.
 const mutate = (fn) =>
   (queue = queue
     .then(async () => {
+      await settingsReady;
       const { [KEY]: tabs = {} } = await chrome.storage.local.get(KEY);
       await fn(tabs);
       const ids = Object.keys(tabs);
@@ -24,38 +41,47 @@ const mutate = (fn) =>
     })
     .catch((e) => console.error(e)));
 
-// Toolbar badge: number of open tabs (debounced, since tab events come in bursts).
+// Toolbar badge: number of open tabs, or "II" while recording is paused (debounced, since tab
+// events come in bursts).
 let badgeTimer;
 function updateBadge() {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(async () => {
+    await settingsReady;
     const { length } = await chrome.tabs.query({});
-    await chrome.action.setBadgeBackgroundColor({ color: "#1d9bf0" });
+    await chrome.action.setBadgeBackgroundColor({ color: settings.paused ? "#f5a524" : "#1d9bf0" });
     await chrome.action.setBadgeTextColor?.({ color: "#ffffff" });
-    await chrome.action.setBadgeText({ text: length > 999 ? "999+" : String(length) });
+    await chrome.action.setBadgeText({
+      text: settings.paused ? "II" : length > 999 ? "999+" : String(length),
+    });
   }, 200);
 }
 updateBadge(); // service worker just woke up
 
 const rid = (tabId) => `${SESSION}:${tabId}`;
-const trackable = (url) => url && /^https?:|^file:/.test(url);
-
 function upsert(tabs, tab) {
-  if (!trackable(tab.url)) return null;
+  const verdict = recordVerdict(tab, settings);
+  if (verdict === "ignore") return null;
   const id = rid(tab.id);
   const now = Date.now();
   const prev = tabs[id];
+  if (verdict === "skip") {
+    // The tab went somewhere we never record: its earlier page counts as closed.
+    if (prev && !prev.closedAt) prev.closedAt = now;
+    return null;
+  }
+  const url = storedUrl(tab.url);
   const rec = (tabs[id] = {
     ...(prev || { openedAt: now, lastActive: now }),
     id,
     tabId: tab.id,
-    url: tab.url,
-    title: tab.title || prev?.title || tab.url,
+    url,
+    title: tab.title || prev?.title || url,
     favicon: tab.favIconUrl || prev?.favicon || "",
     closedAt: null,
   });
   // New URL in same tab: drop stale page metadata until the content script reports.
-  if (prev && prev.url !== tab.url) {
+  if (prev && prev.url !== url) {
     rec.description = rec.image = rec.video = "";
     rec.lastActive = now;
   }
@@ -131,8 +157,9 @@ chrome.tabs.onReplaced.addListener((added, removed) =>
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.type !== "meta" || !sender.tab) return;
   mutate((tabs) => {
+    if (recordVerdict(sender.tab, settings) !== "ok") return; // paused, blocked, or incognito
     const rec = tabs[rid(sender.tab.id)] || upsert(tabs, sender.tab);
-    if (!rec || rec.url !== sender.tab.url) return;
+    if (!rec || rec.url !== storedUrl(sender.tab.url)) return;
     if (msg.title) rec.title = msg.title;
     rec.description = msg.description || rec.description || "";
     rec.image = msg.image || rec.image || "";

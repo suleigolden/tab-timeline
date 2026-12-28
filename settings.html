@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tab Timeline Settings</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="timeline.css" />
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body class="settings-page">
+    <main class="settings">
+      <a class="back" href="timeline.html">← Back to timeline</a>
+      <h1>Settings</h1>
+      <p class="lead">
+        Tab Timeline stores everything on this device. Nothing is sent anywhere. These controls
+        decide what gets recorded.
+      </p>
+
+      <section>
+        <h2>Recording</h2>
+        <label class="row">
+          <span>
+            <b>Pause recording</b>
+            <small
+              >New pages and tab changes aren't saved while paused. Existing history stays.</small
+            >
+          </span>
+          <input type="checkbox" id="paused" class="switch" />
+        </label>
+        <label class="row">
+          <span>
+            <b>Clean saved URLs</b>
+            <small>
+              Remove tokens, passwords, one-time codes and tracking parameters (like
+              <code>utm_source</code>) before a URL is saved. Reopening a page may then require
+              logging in again.
+            </small>
+          </span>
+          <input type="checkbox" id="redactUrls" class="switch" />
+        </label>
+        <label class="row">
+          <span>
+            <b>Record incognito tabs</b>
+            <small>
+              Off by default. This only takes effect if you also turn on “Allow in Incognito” for
+              this extension at <code>chrome://extensions</code>.
+            </small>
+          </span>
+          <input type="checkbox" id="recordIncognito" class="switch" />
+        </label>
+      </section>
+
+      <section>
+        <h2>Never record these sites</h2>
+        <p class="hint">
+          Banking, email, health, work tools… Subdomains are included, so <code>bank.com</code> also
+          covers <code>login.bank.com</code>.
+        </p>
+        <form id="domain-form" class="inline">
+          <input id="domain-input" type="text" placeholder="example.com" autocomplete="off" />
+          <button type="submit" class="solid">Add</button>
+        </form>
+        <ul id="domains" class="domains"></ul>
+        <button id="purge-blocked" type="button">Delete already-saved tabs from these sites</button>
+      </section>
+
+      <section>
+        <h2>Your data</h2>
+        <div class="stack">
+          <button id="delete-tabs" type="button" class="danger">Delete all recorded tabs</button>
+          <button id="delete-all" type="button" class="danger">
+            Delete everything (tabs, likes, comments, tags)
+          </button>
+        </div>
+        <p class="hint">Tip: export a backup from the timeline first. These can't be undone.</p>
+      </section>
+
+      <p id="msg" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="settings.js"></script>
+  </body>
+</html>

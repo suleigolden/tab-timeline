@@ -58,6 +58,14 @@ After editing code, click **Reload** on the extension in `chrome://extensions`.
 
 Everything is stored on your device in `chrome.storage.local` and `localStorage`. The extension makes no network requests of its own. It asks for access to all sites only so it can read each page's title and preview metadata.
 
+You control what is recorded in **Settings** (left sidebar, or right-click the toolbar icon → Options):
+
+- **Pause recording** (also in the sidebar and shown as `II` on the toolbar badge)
+- **Never record these sites:** banking, email, health… (subdomains included)
+- **Clean saved URLs:** strips tokens, passwords, one-time codes and tracking parameters before saving
+- **Incognito tabs are not recorded** unless you opt in
+- **Delete your data** at any time
+
 ## Limitations
 
 - Only `http`, `https`, and `file` pages are tracked (not `chrome://` pages).
