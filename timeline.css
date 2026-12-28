@@ -964,3 +964,25 @@ kbd {
 .actions .tagbtn.on {
   color: var(--accent);
 }
+
+.backup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px 12px;
+}
+.backup button {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-weight: 700;
+  font-size: 14px;
+  text-align: left;
+}
+.backup button:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+.backup small {
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -1,5 +1,6 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
+import { buildBackup, mergeBackup, parseBackup, toCSV, toMarkdown } from "./lib/backup.js";
 import { parseState, serializeState } from "./lib/uistate.js";
 import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
@@ -17,6 +18,12 @@ const socialOf = (url) => ({ liked: false, comments: [], tags: [], ...social[url
 function saveSocial(url, s) {
   if (!s.liked && !s.comments.length && !s.tags.length) delete social[url];
   else social[url] = s;
+  try {
+    localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
+  } catch {}
+}
+function replaceSocial(obj) {
+  social = obj;
   try {
     localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
   } catch {}
@@ -676,6 +683,58 @@ $("reset").onclick = () => {
 };
 
 $("newtab").onclick = () => chrome.tabs.create({});
+
+// ---- export / import ----
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+
+$("export-json").onclick = async () => {
+  const { tabs = {} } = await chrome.storage.local.get("tabs");
+  download(
+    `tab-timeline-backup-${stamp()}.json`,
+    JSON.stringify(buildBackup(tabs, social), null, 2),
+    "application/json"
+  );
+  showToast(`Exported ${Object.keys(tabs).length} tabs with likes, comments and tags`);
+};
+// CSV and Markdown export what you're currently looking at (filters, sort and all).
+$("export-csv").onclick = () => {
+  download(`tab-timeline-${stamp()}.csv`, toCSV(view, social), "text/csv");
+  showToast(`Exported ${view.length} tabs to CSV`);
+};
+$("export-md").onclick = () => {
+  download(`tab-timeline-${stamp()}.md`, toMarkdown(view, social), "text/markdown");
+  showToast(`Exported ${view.length} tabs to Markdown`);
+};
+
+$("import-btn").onclick = () => $("import-file").click();
+$("import-file").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = ""; // allow picking the same file again
+  if (!file) return;
+  try {
+    if (file.size > 50e6) throw new Error("That file is too large (over 50 MB).");
+    const backup = parseBackup(await file.text());
+    const { tabs: current = {} } = await chrome.storage.local.get("tabs");
+    const { tabs, social: merged, stats } = mergeBackup(current, social, backup);
+    await chrome.storage.local.set({ tabs });
+    replaceSocial(merged);
+    await load(shown);
+    const parts = [`${stats.tabsAdded} new ${stats.tabsAdded === 1 ? "tab" : "tabs"}`];
+    if (stats.tabsSkipped) parts.push(`${stats.tabsSkipped} already here`);
+    if (stats.pagesMerged) parts.push(`${stats.pagesMerged} pages with likes, comments or tags`);
+    showToast(`Imported ${parts.join(", ")}`);
+  } catch (err) {
+    showToast(err.message || "Import failed", null, null, 8000);
+  }
+};
 
 // ---- remember UI state between visits ----
 const UI_KEY = "tabTimelineUI";
