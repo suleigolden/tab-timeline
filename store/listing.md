@@ -21,7 +21,7 @@ FREE
 • Pause recording, never-record list, cleaned URLs, incognito off by default
 • Your data stays on your device
 
-PRO (yearly subscription, optional)
+PRO (monthly or yearly subscription, optional)
 • Search across everything you've seen
 • Keyboard shortcuts and a command palette
 • Top sites with one-click filtering

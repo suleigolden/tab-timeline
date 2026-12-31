@@ -56,7 +56,7 @@ After editing code, click **Reload** on the extension in `chrome://extensions`.
 
 ## Tab Timeline Pro
 
-Search, keyboard shortcuts, the command palette, address-bar search, Top sites, Comments and Backup (export/import) are part of **Tab Timeline Pro**, a paid yearly upgrade that adds to this free core. The free version stays open source and fully usable on its own.
+Search, keyboard shortcuts, the command palette, address-bar search, Top sites, Comments and Backup (export/import) are part of **Tab Timeline Pro**, a paid upgrade (monthly or yearly) that adds to this free core. The free version stays open source and fully usable on its own.
 
 ## Privacy
 
