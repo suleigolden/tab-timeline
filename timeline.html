@@ -168,35 +168,12 @@
           <h2>Tags</h2>
           <div id="tag-box"></div>
         </section>
-        <section class="panel">
-          <h2>Top sites</h2>
-          <div id="sites"></div>
-        </section>
+        <div id="slot-insights"></div>
         <section class="panel" id="pro-panel" hidden>
           <h2>Tab Timeline Pro</h2>
           <div id="pro-list"></div>
         </section>
-        <section class="panel">
-          <h2>Backup</h2>
-          <div class="backup">
-            <button
-              id="export-json"
-              type="button"
-              title="Everything: tabs, likes, comments and tags"
-            >
-              Export backup (JSON)
-            </button>
-            <button id="export-csv" type="button" title="The tabs you're currently viewing">
-              Export view as CSV
-            </button>
-            <button id="export-md" type="button" title="The tabs you're currently viewing">
-              Export view as Markdown
-            </button>
-            <button id="import-btn" type="button">Import backup…</button>
-            <input id="import-file" type="file" accept=".json,application/json" hidden />
-            <small>Imports are merged. Nothing already here is overwritten.</small>
-          </div>
-        </section>
+        <div id="slot-tools"></div>
         <footer>
           <button id="palette-btn" type="button">Command palette <kbd>Ctrl / ⌘ K</kbd></button>
           <button id="help-btn" type="button">Keyboard shortcuts <kbd>?</kbd></button>

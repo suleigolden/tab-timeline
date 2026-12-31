@@ -13,7 +13,7 @@ Each tab becomes a post with its favicon, title, description, image or video pre
 - **Sort and group:** newest or oldest first, grouped by day or by site
 - **Date and time range filter** with quick presets (last hour, today, last 7 days, …)
 - **Search** across titles, URLs, and descriptions
-- **Likes and comments** on any page, saved locally
+- **Likes** on any page, saved locally
 - **Dark and light mode** (follows your system by default)
 - **Global shortcut:** press `Alt+T` (Option+T on Mac) anywhere in Chrome to open or jump to the timeline. Change it at `chrome://extensions/shortcuts`
 - **Toolbar badge** showing how many tabs are open right now
@@ -53,6 +53,10 @@ npm run zip        # builds dist/tab-timeline-<version>.zip for the Chrome Web S
 ```
 
 After editing code, click **Reload** on the extension in `chrome://extensions`.
+
+## Tab Timeline Pro
+
+Search, keyboard shortcuts, the command palette, address-bar search, Top sites, Comments and Backup (export/import) are part of **Tab Timeline Pro**, a paid yearly upgrade that adds to this free core. The free version stays open source and fully usable on its own.
 
 ## Privacy
 

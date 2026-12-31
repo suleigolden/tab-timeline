@@ -34,3 +34,11 @@ test("locked lists catalog entries that aren't registered", () => {
   r.register({ id: "search" });
   assert.ok(!r.locked().some((c) => c.id === "search"));
 });
+
+test("setUnlocked hides every locked placeholder", () => {
+  const r = createRegistry();
+  r.setUnlocked(true);
+  assert.deepEqual(r.locked(), []);
+  r.setUnlocked(false);
+  assert.equal(r.locked().length, PRO_CATALOG.length);
+});

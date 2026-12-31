@@ -1,6 +1,5 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
 import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
-import { buildBackup, mergeBackup, parseBackup, toCSV, toMarkdown } from "./lib/backup.js";
 import {
   allSocial,
   allTabs,
@@ -14,6 +13,7 @@ import { parseState, serializeState } from "./lib/uistate.js";
 import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
 import { ready, registry } from "./features.js";
+import { PRO_URL } from "./lib/features.js";
 import { showToast } from "./toast.js";
 import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
@@ -30,7 +30,6 @@ function replaceSocial(obj) {
   social = obj;
   return replaceSocialDb(obj);
 }
-const openThreads = new Set();
 const openTagEditors = new Set();
 const tagsOf = (url) => socialOf(url).tags;
 let dupIds = new Set(); // open tabs that have a duplicate
@@ -58,6 +57,33 @@ let sortDir = "desc",
   to = null,
   lastGroup = null,
   groupSizes = new Map();
+
+// What Pro features can use. Defined early because render() calls the insights slot.
+const featureCtx = {
+  showToast,
+  reload: () => load(shown),
+  get tabs() {
+    return all;
+  },
+  get view() {
+    return view;
+  },
+  get site() {
+    return site;
+  },
+  setSite(host) {
+    site = site === host ? "" : host;
+    render();
+  },
+  avatar: (host, favicon) => avatar(host, favicon),
+  social: socialOf,
+  saveSocial: (url, st) => saveSocial(url, st),
+  socialAll: () => social,
+  replaceSocial: (obj) => replaceSocial(obj),
+  el: (...a) => el(...a),
+  fmt: (t) => fmt(t),
+  icon: (name) => ICON[name],
+};
 
 const ICON = {
   more: '<path d="M3 12a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm7 0a2 2 0 1 1 4 0 2 2 0 0 1-4 0z"/>',
@@ -169,14 +195,6 @@ function post(r) {
   m.append(meta);
 
   const act = el("div", "actions");
-  let thread;
-  const cBtn = counterBtn("comment", "Comments", () => {
-    thread.hidden = !thread.hidden;
-    thread.hidden ? openThreads.delete(r.url) : openThreads.add(r.url);
-    if (!thread.hidden) thread.querySelector("textarea").focus();
-  });
-  thread = buildThread(r, (n) => setCount(cBtn, n));
-  thread.hidden = !openThreads.has(r.url);
   const lBtn = counterBtn("like", "Like", () => {
     const s = socialOf(r.url);
     s.liked = !s.liked;
@@ -198,8 +216,10 @@ function post(r) {
   });
   editor.hidden = !openTagEditors.has(r.url);
   tBtn.querySelector("span").textContent = tagsOf(r.url).length || "";
+  // Pro features (comments, ...) can add buttons and panels to every post.
+  const extras = registry.render("post", { ...featureCtx, record: r, post: p });
   act.append(
-    cBtn,
+    ...extras.flatMap((x) => x.action ?? []),
     lBtn,
     tBtn,
     btn("go", "go", r.closedAt ? "Reopen" : "Go to tab", () => activate(r)),
@@ -209,7 +229,7 @@ function post(r) {
       setTimeout(() => (b.querySelector("span").textContent = "Copy link"), 1200);
     })
   );
-  m.append(act, editor, thread);
+  m.append(act, editor, ...extras.flatMap((x) => x.panel ?? []));
   p.append(m);
   postRecord.set(p, r);
   return p;
@@ -362,76 +382,11 @@ function counterBtn(cls, title, fn) {
   };
   return b;
 }
-function setCount(b, n) {
-  b.querySelector("span").textContent = n || "";
-  if (b.classList.contains("comment")) b.querySelector("svg").innerHTML = ICON.comment;
-}
 function paintLike(b, liked) {
   b.classList.toggle("liked", liked);
   b.querySelector("svg").innerHTML = liked ? ICON.heartOn : ICON.heart;
   b.querySelector("span").textContent = liked ? "1" : "";
   b.title = liked ? "Unlike" : "Like";
-}
-
-function buildThread(r, onCount) {
-  const box = el("div", "thread");
-  box.onclick = (e) => e.stopPropagation();
-  const list = el("div", "cmts");
-  const form = el("div", "cform");
-  const ta = el("textarea");
-  ta.placeholder = "Add a comment…";
-  ta.rows = 1;
-  ta.maxLength = 1000;
-  const send = el("button", "reply", "Reply");
-  send.disabled = true;
-  form.append(ta, send);
-  box.append(list, form);
-
-  const paint = () => {
-    const { comments } = socialOf(r.url);
-    list.replaceChildren(
-      ...comments.map((c) => {
-        const row = el("div", "cmt");
-        const body = el("div", "cbody");
-        body.append(el("div", "ctext", c.text), el("small", "", fmt(c.at)));
-        const x = el("button", "cdel", "×");
-        x.title = "Delete comment";
-        x.onclick = () => {
-          const s = socialOf(r.url);
-          s.comments = s.comments.filter((k) => k.id !== c.id);
-          saveSocial(r.url, s);
-          paint();
-        };
-        row.append(body, x);
-        return row;
-      })
-    );
-    onCount(comments.length);
-  };
-  const submit = () => {
-    const text = ta.value.trim();
-    if (!text) return;
-    const s = socialOf(r.url);
-    s.comments = [...s.comments, { id: crypto.randomUUID(), text, at: Date.now() }];
-    saveSocial(r.url, s);
-    ta.value = "";
-    send.disabled = true;
-    paint();
-  };
-  ta.oninput = () => {
-    send.disabled = !ta.value.trim();
-    ta.style.height = "auto";
-    ta.style.height = ta.scrollHeight + "px";
-  };
-  ta.onkeydown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      submit();
-    }
-  };
-  send.onclick = submit;
-  paint();
-  return box;
 }
 
 async function activate(r) {
@@ -502,32 +457,7 @@ function sidebar() {
   $("dup-count").textContent =
     `${dupClose.length} extra ${dupClose.length === 1 ? "copy" : "copies"}`;
   $("dup-show").textContent = filter === "duplicates" ? "Show all" : "Show";
-
-  const counts = new Map();
-  for (const r of all) {
-    const { host } = parts(r);
-    const c = counts.get(host) || { n: 0, fav: "" };
-    c.n++;
-    c.fav = c.fav || r.favicon;
-    counts.set(host, c);
-  }
-  const box = $("sites");
-  box.replaceChildren();
-  [...counts]
-    .sort((a, b) => b[1].n - a[1].n)
-    .slice(0, 5)
-    .forEach(([host, c]) => {
-      const s = el("button", "site");
-      s.append(avatar(host, c.fav));
-      const info = el("div", "info");
-      info.append(el("b", "", host), el("small", "", `${c.n} tab${c.n > 1 ? "s" : ""}`));
-      s.append(info, el("span", "pill", site === host ? "Clear" : "Filter"));
-      s.onclick = () => {
-        site = site === host ? "" : host;
-        render();
-      };
-      box.append(s);
-    });
+  $("slot-insights").replaceChildren(...registry.render("insights", featureCtx));
 }
 
 function render(keep = 0) {
@@ -682,56 +612,6 @@ $("reset").onclick = () => {
 $("newtab").onclick = () => chrome.tabs.create({});
 
 // ---- export / import ----
-function download(name, text, type) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-const stamp = () => new Date().toISOString().slice(0, 10);
-
-$("export-json").onclick = async () => {
-  const tabs = await allTabs();
-  download(
-    `tab-timeline-backup-${stamp()}.json`,
-    JSON.stringify(buildBackup(tabs, social), null, 2),
-    "application/json"
-  );
-  showToast(`Exported ${Object.keys(tabs).length} tabs with likes, comments and tags`);
-};
-// CSV and Markdown export what you're currently looking at (filters, sort and all).
-$("export-csv").onclick = () => {
-  download(`tab-timeline-${stamp()}.csv`, toCSV(view, social), "text/csv");
-  showToast(`Exported ${view.length} tabs to CSV`);
-};
-$("export-md").onclick = () => {
-  download(`tab-timeline-${stamp()}.md`, toMarkdown(view, social), "text/markdown");
-  showToast(`Exported ${view.length} tabs to Markdown`);
-};
-
-$("import-btn").onclick = () => $("import-file").click();
-$("import-file").onchange = async (e) => {
-  const file = e.target.files[0];
-  e.target.value = ""; // allow picking the same file again
-  if (!file) return;
-  try {
-    if (file.size > 50e6) throw new Error("That file is too large (over 50 MB).");
-    const backup = parseBackup(await file.text());
-    const { tabs, social: merged, stats } = mergeBackup(await allTabs(), social, backup);
-    await updateTabs((current) => Object.assign(current, tabs));
-    await replaceSocial(merged);
-    await load(shown);
-    const parts = [`${stats.tabsAdded} new ${stats.tabsAdded === 1 ? "tab" : "tabs"}`];
-    if (stats.tabsSkipped) parts.push(`${stats.tabsSkipped} already here`);
-    if (stats.pagesMerged) parts.push(`${stats.pagesMerged} pages with likes, comments or tags`);
-    showToast(`Imported ${parts.join(", ")}`);
-  } catch (err) {
-    showToast(err.message || "Import failed", null, null, 8000);
-  }
-};
-
 // ---- privacy: pause recording, settings ----
 let settings = parseSettings(null);
 function paintPause() {
@@ -818,25 +698,25 @@ onChange((what) => {
   t = setTimeout(refresh, 500);
 });
 // ---- plug-in slots and locked Pro placeholders ----
-const featureCtx = {
-  showToast,
-  reload: () => load(shown),
-  get tabs() {
-    return all;
-  },
-  get view() {
-    return view;
-  },
-  social: socialOf,
-};
+// Clicking a locked Pro item: the Pro build scrolls to its activate box; otherwise open the Pro page.
+function requestUpgrade() {
+  const handled = !document.dispatchEvent(new CustomEvent("pro:activate", { cancelable: true }));
+  if (!handled) window.open(PRO_URL, "_blank", "noopener");
+}
 await ready;
 $("slot-sidebar").replaceChildren(...registry.render("sidebar", featureCtx));
+$("slot-tools").replaceChildren(...registry.render("tools", featureCtx));
 const locked = registry.locked();
 $("pro-panel").hidden = !locked.length;
 $("pro-list").replaceChildren(
   ...locked.map((f) => {
     const row = document.createElement("div");
     row.className = "pro-item";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.title = "Unlock with Tab Timeline Pro";
+    row.onclick = requestUpgrade;
+    row.onkeydown = (e) => e.key === "Enter" && requestUpgrade();
     const name = document.createElement("b");
     name.textContent = f.title;
     const badge = document.createElement("span");
