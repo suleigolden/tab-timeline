@@ -1,5 +1,5 @@
 // Builds the public legal pages in docs/ (served by GitHub Pages) from PRIVACY.md and TERMS.md.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { markdownToHtml, page } from "./markdown.mjs";
 
 const email = process.env.SUPPORT_EMAIL;
@@ -10,6 +10,11 @@ if (!email || !law) {
   );
   process.exit(1);
 }
+if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || /@example\.(com|org|net)$/i.test(email)) {
+  console.error(`"${email}" isn't a real support address. Use your own.`);
+  process.exit(1);
+}
+mkdirSync("docs", { recursive: true });
 const fill = (md) =>
   md
     .replaceAll("SUPPORT_EMAIL_HERE", `[${email}](mailto:${email})`)
