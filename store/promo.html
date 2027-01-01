@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tab Timeline store promo tiles</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #222;
+        font-family: system-ui, sans-serif;
+      }
+      p {
+        color: #ccc;
+      }
+      .tile {
+        position: relative;
+        overflow: hidden;
+        margin: 0 0 32px;
+        color: #fff;
+        background: linear-gradient(135deg, #0b1c2c 0%, #12395c 55%, #1d9bf0 130%);
+        display: flex;
+        align-items: center;
+        gap: 0;
+      }
+      .small {
+        width: 440px;
+        height: 280px;
+        padding: 0 36px;
+        box-sizing: border-box;
+      }
+      .marquee {
+        width: 1400px;
+        height: 560px;
+        padding: 0 120px;
+        box-sizing: border-box;
+      }
+      .tile img {
+        flex: none;
+        border-radius: 22%;
+      }
+      .small img {
+        width: 96px;
+        height: 96px;
+        margin-right: 22px;
+      }
+      .marquee img {
+        width: 220px;
+        height: 220px;
+        margin-right: 56px;
+      }
+      h1 {
+        margin: 0;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+      }
+      .small h1 {
+        font-size: 34px;
+      }
+      .marquee h1 {
+        font-size: 84px;
+      }
+      .tile p {
+        margin: 10px 0 0;
+        color: #cfe6fa;
+        line-height: 1.3;
+      }
+      .small p {
+        font-size: 15px;
+      }
+      .marquee p {
+        font-size: 34px;
+        margin-top: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      Capture each tile: open DevTools, right-click the tile element in the Elements panel, choose
+      <b>Capture node screenshot</b>. Small tile = 440×280 (required). Marquee = 1400×560
+      (optional).
+    </p>
+    <div class="tile small" id="small">
+      <img src="../icons/icon-128.png" alt="" />
+      <div>
+        <h1>Tab Timeline</h1>
+        <p>Every tab you’ve opened, as a timeline.</p>
+      </div>
+    </div>
+    <div class="tile marquee" id="marquee">
+      <img src="../icons/icon-128.png" alt="" />
+      <div>
+        <h1>Tab Timeline</h1>
+        <p>
+          Scroll through every tab you’ve opened, open or closed, like a social feed. Private and on
+          your device.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>
