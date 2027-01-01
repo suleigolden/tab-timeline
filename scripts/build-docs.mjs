@@ -10,7 +10,10 @@ if (!email || !law) {
   );
   process.exit(1);
 }
-if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || /@example\.(com|org|net)$/i.test(email)) {
+if (
+  !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ||
+  /(@example\.(com|org|net)|yourdomain|your-real|you@|name@)/i.test(email)
+) {
   console.error(`"${email}" isn't a real support address. Use your own.`);
   process.exit(1);
 }

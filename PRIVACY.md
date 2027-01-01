@@ -30,6 +30,12 @@ This data lives in your browser's own storage (IndexedDB and `chrome.storage`). 
 
 No analytics, no tracking, no ads, no selling or sharing of data, and no remote code. The extension's source code is public.
 
+## Changes
+
+If we change this policy in a way that matters, we'll update the date above and, for big changes, tell you in the extension.
+
 ## Contact
 
-Questions or deletion requests: https://github.com/suleigolden/tab-timeline/issues
+Privacy questions and deletion requests: SUPPORT_EMAIL_HERE. Bug reports: https://github.com/suleigolden/tab-timeline/issues (please don't post personal details there).
+
+See also our [terms of service](terms.html).
