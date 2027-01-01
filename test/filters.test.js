@@ -32,7 +32,6 @@ const records = [
 ];
 const base = {
   filter: "all",
-  query: "",
   site: "",
   sortDir: "desc",
   groupBy: "none",
@@ -114,13 +113,6 @@ test("open / closed / media / liked filters", () => {
     urls({ filter: "liked" }, (u) => u === "https://github.com/b"),
     ["https://github.com/b"]
   );
-});
-
-test("search matches title, url and description, case-insensitively", () => {
-  assert.deepEqual(urls({ query: "big news" }), ["https://news.com/x"]);
-  assert.deepEqual(urls({ query: "HAPPENED" }), ["https://news.com/x"]);
-  assert.equal(urls({ query: "github.com" }).length, 2);
-  assert.deepEqual(urls({ query: "nothing-matches" }), []);
 });
 
 test("site filter ignores www", () => {

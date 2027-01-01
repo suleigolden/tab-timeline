@@ -12,7 +12,6 @@ Each tab becomes a post with its favicon, title, description, image or video pre
 - **Filters:** All, Open, Closed, With media, Liked
 - **Sort and group:** newest or oldest first, grouped by day or by site
 - **Date and time range filter** with quick presets (last hour, today, last 7 days, …)
-- **Search** across titles, URLs, and descriptions
 - **Likes** on any page, saved locally
 - **Dark and light mode** (follows your system by default)
 - **Global shortcut:** press `Alt+T` (Option+T on Mac) anywhere in Chrome to open or jump to the timeline. Change it at `chrome://extensions/shortcuts`

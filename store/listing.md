@@ -34,6 +34,7 @@ Everything is stored locally in your browser. Nothing is uploaded. No analytics,
 **Single purpose:** Show and organize the user's browser tabs, open and closed, as a searchable timeline.
 
 ## Permission justifications (Privacy tab)
+
 - **tabs:** read tab titles, addresses and open/close events to build the timeline and show open-tab counts.
 - **storage / unlimitedStorage:** keep the timeline, likes, tags and settings on the device.
 - **scripting:** read page metadata (description, preview image) from tabs that were already open when the extension was installed.
@@ -41,11 +42,13 @@ Everything is stored locally in your browser. Nothing is uploaded. No analytics,
 - **Remote code:** none.
 
 ## Data usage disclosures (Privacy tab)
+
 - Collected: **Web history** (tab titles and URLs) and **Website content** (page descriptions and preview links), stored **only on the user's device**. Pro: **email and license key** (to issue and verify the license).
 - Certify: not sold, not used for unrelated purposes, not used for creditworthiness or lending.
 - Privacy policy URL: https://github.com/suleigolden/tab-timeline/blob/main/PRIVACY.md
 
 ## Assets to prepare
+
 - Icon 128×128 (have: `icons/icon-128.png`)
 - 3–5 screenshots, **1280×800**: dark timeline, light timeline, filters/group-by, duplicates, Pro panel
 - Small promo tile **440×280** (required), marquee **1400×560** (optional)

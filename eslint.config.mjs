@@ -21,7 +21,6 @@ export default [
       "background.js",
       "timeline.js",
       "settings.js",
-      "palette.js",
       "toast.js",
       "store.js",
       "features.js",

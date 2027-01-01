@@ -1,5 +1,4 @@
 import { buildView, groupLabel, parts, presetRange, short } from "./lib/filters.js";
-import { DISPLAY_ONLY, SHORTCUTS, resolve } from "./lib/keymap.js";
 import {
   allSocial,
   allTabs,
@@ -15,7 +14,6 @@ import { findDuplicates } from "./lib/duplicates.js";
 import { ready, registry } from "./features.js";
 import { PRO_URL } from "./lib/features.js";
 import { showToast } from "./toast.js";
-import { closePalette, isPaletteOpen, openPalette } from "./palette.js";
 
 const PAGE = 20;
 // ---- likes, comments and tags, stored in IndexedDB and keyed by page URL ----
@@ -36,7 +34,6 @@ let dupIds = new Set(); // open tabs that have a duplicate
 let dupClose = []; // the extra copies "Close duplicates" would close
 const postRecord = new WeakMap(); // post element -> record, for keyboard actions
 let pendingScroll = 0; // scroll position to restore after the first render
-let focusedUrl = null; // URL of the keyboard-focused post (survives re-renders)
 
 const $ = (id) => document.getElementById(id);
 const feed = $("feed"),
@@ -47,7 +44,6 @@ let all = [],
   view = [],
   shown = 0,
   filter = "all",
-  query = "",
   site = "",
   tag = "";
 let sortDir = "desc",
@@ -58,6 +54,8 @@ let sortDir = "desc",
   lastGroup = null,
   groupSizes = new Map();
 
+const viewFilters = new Set();
+const renderHooks = [];
 // What Pro features can use. Defined early because render() calls the insights slot.
 const featureCtx = {
   showToast,
@@ -76,6 +74,24 @@ const featureCtx = {
     render();
   },
   avatar: (host, favicon) => avatar(host, favicon),
+  // Hooks for Pro features: extra view filters (search), re-render callbacks, and post helpers.
+  addFilter(keep) {
+    viewFilters.add(keep);
+    return () => viewFilters.delete(keep);
+  },
+  refresh: () => render(),
+  onRender: (fn) => renderHooks.push(fn),
+  setFilter: (f) => setFilter(f),
+  recordOf: (postEl) => postRecord.get(postEl),
+  openRecord: (r) => activate(r),
+  loadMore() {
+    if (shown < view.length) more();
+    return shown < view.length;
+  },
+  get hasMore() {
+    return shown < view.length;
+  },
+  isDark: () => isDark(),
   social: socialOf,
   saveSocial: (url, st) => saveSocial(url, st),
   socialAll: () => social,
@@ -466,11 +482,13 @@ function render(keep = 0) {
   if (filter === "duplicates" && !dupIds.size) filter = "all";
   ({ view, groupSizes } = buildView(
     all.filter(
-      (r) => (filter !== "duplicates" || dupIds.has(r.id)) && (!tag || tagsOf(r.url).includes(tag))
+      (r) =>
+        (filter !== "duplicates" || dupIds.has(r.id)) &&
+        (!tag || tagsOf(r.url).includes(tag)) &&
+        [...viewFilters].every((keep) => keep(r))
     ),
     {
       filter: filter === "duplicates" ? "all" : filter,
-      query,
       site,
       sortDir,
       groupBy,
@@ -505,7 +523,7 @@ function render(keep = 0) {
     .querySelectorAll("[data-f]")
     .forEach((b) => b.classList.toggle("on", b.dataset.f === filter));
   sidebar();
-  restoreFocus();
+  renderHooks.forEach((fn) => fn());
   saveUI();
 }
 
@@ -528,10 +546,6 @@ new IntersectionObserver((e) => e[0].isIntersecting && shown < view.length && mo
   rootMargin: "800px",
 }).observe(sentinel);
 
-$("search").oninput = (e) => {
-  query = e.target.value;
-  render();
-};
 for (const id of ["tabs", "nav"]) {
   $(id).onclick = (e) => {
     const b = e.target.closest("[data-f]");
@@ -706,6 +720,9 @@ function requestUpgrade() {
 await ready;
 $("slot-sidebar").replaceChildren(...registry.render("sidebar", featureCtx));
 $("slot-tools").replaceChildren(...registry.render("tools", featureCtx));
+$("slot-search").replaceChildren(...registry.render("search", featureCtx));
+$("slot-footer").replaceChildren(...registry.render("footer", featureCtx));
+for (const f of registry.all()) f.setup?.(featureCtx); // one-time start-up hook (keyboard listeners, ...)
 const locked = registry.locked();
 $("pro-panel").hidden = !locked.length;
 $("pro-list").replaceChildren(
@@ -752,174 +769,3 @@ function setFilter(f) {
   window.scrollTo(0, 0);
   render();
 }
-
-// ---- keyboard shortcuts ----
-const posts = () => [...feed.querySelectorAll(".post")];
-const focusedPost = () => posts().find((p) => p.classList.contains("kb"));
-
-function setFocus(p) {
-  focusedPost()?.classList.remove("kb");
-  if (!p) {
-    focusedUrl = null;
-    return;
-  }
-  p.classList.add("kb");
-  focusedUrl = postRecord.get(p).url;
-  p.scrollIntoView({ block: "nearest" });
-}
-function restoreFocus() {
-  if (!focusedUrl) return;
-  const p = posts().find((x) => postRecord.get(x).url === focusedUrl);
-  if (p) p.classList.add("kb");
-  else focusedUrl = null;
-}
-function move(dir) {
-  let list = posts();
-  const i = list.indexOf(focusedPost());
-  if (dir > 0 && i + 1 >= list.length && shown < view.length) {
-    more(); // reached the end of what's rendered: load the next page
-    list = posts();
-  }
-  setFocus(list[Math.min(Math.max(i + dir, 0), list.length - 1)]);
-}
-
-function showHelp(open) {
-  let box = $("help");
-  if (!box) {
-    box = el("div", "overlay");
-    box.id = "help";
-    const dlg = el("div", "dialog");
-    dlg.append(el("h2", "", "Keyboard shortcuts"));
-    const rows = [...SHORTCUTS, ...DISPLAY_ONLY];
-    for (const section of [...new Set(rows.map((s) => s.section))]) {
-      dlg.append(el("h3", "", section));
-      for (const s of rows.filter((x) => x.section === section)) {
-        const row = el("div", "krow");
-        row.append(el("span", "", s.desc));
-        const keys = el("span", "keys");
-        s.keys.forEach((k, n) => {
-          if (n) keys.append(" then ");
-          keys.append(el("kbd", "", k));
-        });
-        (s.alt || []).forEach((k) => keys.append(" or ", el("kbd", "", k)));
-        row.append(keys);
-        dlg.append(row);
-      }
-    }
-    box.append(dlg);
-    box.onclick = (e) => e.target === box && showHelp(false);
-    document.body.append(box);
-  }
-  box.hidden = open === undefined ? !box.hidden : !open;
-}
-
-const ACTIONS = {
-  next: () => move(1),
-  prev: () => move(-1),
-  search: () => $("search").focus(),
-  open: () => {
-    const p = focusedPost();
-    if (p) activate(postRecord.get(p));
-  },
-  like: () => focusedPost()?.querySelector(".like")?.click(),
-  comment: () => focusedPost()?.querySelector(".comment")?.click(),
-  theme: () => $("theme-toggle").click(),
-  help: () => showHelp(),
-  escape: () => {
-    if ($("help") && !$("help").hidden) showHelp(false);
-    else setFocus(null);
-  },
-};
-
-let pendingKey = null,
-  pendingTimer;
-document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
-    e.preventDefault();
-    isPaletteOpen() ? closePalette() : openPalette(paletteCommands);
-    return;
-  }
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.target.closest?.("input, textarea, select, [contenteditable]")) {
-    if (e.key === "Escape") e.target.blur();
-    return;
-  }
-  const { action, pending } = resolve(pendingKey, e.key);
-  pendingKey = pending;
-  clearTimeout(pendingTimer);
-  if (pending) pendingTimer = setTimeout(() => (pendingKey = null), 1500);
-  if (!action) return;
-  e.preventDefault();
-  if (action.startsWith("filter:")) setFilter(action.slice(7));
-  else ACTIONS[action]?.();
-});
-$("help-btn").onclick = () => showHelp(true);
-
-// ---- command palette ----
-function choose(id, value) {
-  const select = $(id);
-  select.value = value;
-  select.dispatchEvent(new Event("change"));
-}
-
-function paletteCommands() {
-  const cmds = [];
-  const add = (group, label, run, hint) => cmds.push({ group, label, run, hint });
-
-  for (const [f, label, key] of [
-    ["all", "All tabs", "g a"],
-    ["open", "Open", "g o"],
-    ["closed", "Closed", "g c"],
-    ["media", "With media", "g m"],
-    ["liked", "Liked", "g l"],
-  ])
-    add("Show", label, () => setFilter(f), key);
-
-  add("Sort", "Newest first", () => choose("sort", "desc"));
-  add("Sort", "Oldest first", () => choose("sort", "asc"));
-  add("Group by", "None", () => choose("group", "none"));
-  add("Group by", "Day", () => choose("group", "day"));
-  add("Group by", "Site", () => choose("group", "site"));
-  add("Date field", "Last activity", () => choose("field", "activity"));
-  add("Date field", "Opened", () => choose("field", "openedAt"));
-  add("Date field", "Closed", () => choose("field", "closedAt"));
-  for (const [p, label] of [
-    ["", "Any time"],
-    ["hour", "Last hour"],
-    ["today", "Today"],
-    ["yesterday", "Yesterday"],
-    ["week", "Last 7 days"],
-    ["month", "Last 30 days"],
-  ])
-    add("Range", label, () => choose("preset", p));
-
-  const counts = new Map();
-  for (const r of all) counts.set(parts(r).host, (counts.get(parts(r).host) || 0) + 1);
-  if (site)
-    add("Site", `Clear filter (${site})`, () => {
-      site = "";
-      render();
-    });
-  [...counts]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .forEach(([host, n]) =>
-      add("Site", `Only ${host} (${n})`, () => {
-        site = host;
-        render();
-      })
-    );
-
-  add("Action", "Reset sort, group and date filters", () => $("reset").click());
-  add("Action", "Focus search", () => $("search").focus(), "/");
-  add("Action", "Open a new tab", () => chrome.tabs.create({}));
-  add(
-    "Action",
-    isDark() ? "Switch to light mode" : "Switch to dark mode",
-    () => $("theme-toggle").click(),
-    "t"
-  );
-  add("Action", "Show keyboard shortcuts", () => showHelp(true), "?");
-  return cmds;
-}
-$("palette-btn").onclick = () => openPalette(paletteCommands);
