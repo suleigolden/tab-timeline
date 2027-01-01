@@ -1,3 +1,4 @@
+import { ready, registry } from "./features.js";
 import { clearSocial, clearTabs, updateTabs } from "./store.js";
 import { DEFAULT_SETTINGS, isBlocked, normalizeDomain, parseSettings } from "./lib/privacy.js";
 
@@ -100,3 +101,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
   if (area === "local" && ch.settings) load();
 });
 load();
+
+// Pro adds its plan / upgrade section here.
+await ready;
+$("slot-plan").replaceChildren(...registry.render("settings", {}));

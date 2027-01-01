@@ -184,3 +184,13 @@
 #msg.error {
   color: var(--closed);
 }
+
+.settings .legal {
+  margin-top: 24px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--muted);
+}
+.settings .legal a {
+  color: var(--accent);
+}

@@ -13,9 +13,11 @@
       <a class="back" href="timeline.html">← Back to timeline</a>
       <h1>Settings</h1>
       <p class="lead">
-        Tab Timeline stores everything on this device. Nothing is sent anywhere. These controls
+        Your tabs and notes are stored only on this device. They are never uploaded. These controls
         decide what gets recorded.
       </p>
+
+      <div id="slot-plan"></div>
 
       <section>
         <h2>Recording</h2>
@@ -76,6 +78,21 @@
         <p class="hint">Tip: export a backup from the timeline first. These can't be undone.</p>
       </section>
 
+      <p class="legal">
+        <a
+          href="https://suleigolden.github.io/tab-timeline/privacy.html"
+          target="_blank"
+          rel="noopener"
+          >Privacy policy</a
+        >
+        ·
+        <a
+          href="https://suleigolden.github.io/tab-timeline/terms.html"
+          target="_blank"
+          rel="noopener"
+          >Terms of service</a
+        >
+      </p>
       <p id="msg" role="status" aria-live="polite"></p>
     </main>
     <script type="module" src="settings.js"></script>

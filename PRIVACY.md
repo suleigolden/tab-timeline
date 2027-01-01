@@ -1,6 +1,6 @@
 # Tab Timeline privacy policy
 
-Effective 2026-12-31. Tab Timeline is local-first: your browsing data stays in your browser.
+Effective 2027-01-01. Tab Timeline is local-first: your browsing data stays in your browser.
 
 ## What the extension saves (on your device only)
 
@@ -22,7 +22,8 @@ This data lives in your browser's own storage (IndexedDB and `chrome.storage`). 
 - **Free features** make no requests of their own. Preview images and icons are loaded from the websites they belong to, as they would be when you visit them.
 - **Pro (optional paid upgrade):**
   - Your license key is sent to our license server to check that it is valid. This happens when you activate it and about once a day afterwards. No browsing data is sent.
-  - Payments are handled by **Stripe**. We never see your card details. We receive your email address and subscription status from Stripe, store them to issue and recover your license key, and email you the key.
+  - Payments are handled by **Stripe**, under Stripe's own privacy policy. We never see your card details. We receive your email address and subscription status from Stripe, store them to issue, verify and recover your license key, and email you the key.
+  - We keep that license record for as long as your subscription is active, and afterwards only as long as needed for billing, tax and legal purposes. You can ask us to delete it.
   - Our server may keep standard technical logs (such as IP addresses) for security and abuse prevention.
 
 ## What we don't do

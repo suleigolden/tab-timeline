@@ -4,3 +4,5 @@ doc
 package-lock.json
 *.png
 LICENSE
+
+docs/
