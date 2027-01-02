@@ -17,7 +17,8 @@ Each tab becomes a post with its favicon, title, description, image or video pre
 - **Global shortcut:** press `Alt+T` (Option+T on Mac) anywhere in Chrome to open or jump to the timeline. Change it at `chrome://extensions/shortcuts`
 - **Toolbar badge** showing how many tabs are open right now
 - **Click a card** to jump to the open tab, or reopen a closed one
-- **Local-first:** all data stays in your browser; nothing is sent anywhere
+- **Optional AI assistant** (off by default): describe a page in plain words and find it in your tabs, using your own API key (Anthropic, OpenAI or Gemini)
+- **Local-first:** all data stays in your browser; nothing is sent anywhere unless you turn on the AI assistant
 
 ## Install (from source)
 
@@ -59,7 +60,7 @@ Search, keyboard shortcuts, the command palette, address-bar search, Top sites, 
 
 ## Privacy
 
-Everything is stored on your device in `chrome.storage.local` and `localStorage`. The extension makes no network requests of its own. It asks for access to all sites only so it can read each page's title and preview metadata.
+Everything is stored on your device (IndexedDB and `chrome.storage.local`). The extension makes no network requests of its own, with one optional exception: the AI assistant, which is off until you turn it on and only contacts the provider you choose, with your own key, when you press Ask. See `PRIVACY.md`. It asks for access to all sites only so it can read each page's title and preview metadata.
 
 You control what is recorded in **Settings** (left sidebar, or right-click the toolbar icon → Options):
 
