@@ -1,3 +1,5 @@
+import { mountAiSettings } from "./ai-settings-ui.js";
+import { clearAiData } from "./ai-store.js";
 import { ready, registry } from "./features.js";
 import { clearSocial, clearTabs, updateTabs } from "./store.js";
 import { DEFAULT_SETTINGS, isBlocked, normalizeDomain, parseSettings } from "./lib/privacy.js";
@@ -88,9 +90,15 @@ $("delete-tabs").onclick = async () => {
 };
 
 $("delete-all").onclick = async () => {
-  if (!confirm("Delete everything: tabs, likes, comments and tags? This can't be undone.")) return;
+  if (
+    !confirm(
+      "Delete everything: tabs, likes, comments, tags and any saved AI key? This can't be undone."
+    )
+  )
+    return;
   await clearTabs();
   await clearSocial();
+  await clearAiData();
   try {
     localStorage.removeItem("tabTimelineUI");
   } catch {}
@@ -105,3 +113,4 @@ load();
 // Pro adds its plan / upgrade section here.
 await ready;
 $("slot-plan").replaceChildren(...registry.render("settings", {}));
+await mountAiSettings($("ai-settings"), { registry });

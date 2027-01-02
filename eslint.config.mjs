@@ -22,6 +22,7 @@ export default [
       "timeline.js",
       "settings.js",
       "toast.js",
+      "ai-*.js",
       "store.js",
       "features.js",
       "pro/**/*.js",

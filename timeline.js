@@ -13,6 +13,7 @@ import { addTags, countTags } from "./lib/tags.js";
 import { findDuplicates } from "./lib/duplicates.js";
 import { ready, registry } from "./features.js";
 import { PRO_URL } from "./lib/features.js";
+import { mountAiPanel } from "./ai-panel.js";
 import { showToast } from "./toast.js";
 
 const PAGE = 20;
@@ -721,6 +722,12 @@ await ready;
 $("slot-sidebar").replaceChildren(...registry.render("sidebar", featureCtx));
 $("slot-tools").replaceChildren(...registry.render("tools", featureCtx));
 $("slot-search").replaceChildren(...registry.render("search", featureCtx));
+mountAiPanel($("slot-ai"), {
+  registry,
+  getRecords: () => all,
+  getNeverRecord: () => settings.neverRecord,
+  openRecord: (r) => activate(r),
+}).catch(console.error);
 $("slot-footer").replaceChildren(...registry.render("footer", featureCtx));
 for (const f of registry.all()) f.setup?.(featureCtx); // one-time start-up hook (keyboard listeners, ...)
 const locked = registry.locked();
