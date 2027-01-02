@@ -1,6 +1,6 @@
 # Tab Timeline terms of service
 
-Effective 2027-01-01.
+Effective 2027-01-02.
 
 By installing or using Tab Timeline (the "extension") or buying Tab Timeline Pro ("Pro"), you agree to these terms. If you don't agree, please don't use them.
 
@@ -28,6 +28,14 @@ Your key is for your own use. Don't share it publicly or resell it. We may disab
 ## Your data
 
 Your tabs and notes stay on your device. See the [privacy policy](privacy.html) for exactly what is and isn't collected. You are responsible for your own backups, and for the content you save.
+
+## AI assistant (optional)
+
+- The AI assistant is optional and off by default. When you use it with your own API key, your question and the tab details described in the privacy policy go to the AI provider you choose. You need your own account with that provider, you agree to its terms, and you pay any charges it makes.
+- We are not responsible for the provider's service, availability, prices, or how it handles the data you send it.
+- AI answers can be wrong or incomplete. The assistant only points to tabs in your own history, and you should check a result before relying on it. It is not professional advice.
+- Don't use it with information you are not allowed to share with a third party, such as confidential work material.
+- We may change or remove the assistant at any time.
 
 ## Acceptable use
 
